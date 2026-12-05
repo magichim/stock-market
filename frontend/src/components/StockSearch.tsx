@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { searchStocks, type StockHit } from '../api'
 import { money } from '../format'
 import { StockLogo } from './StockLogo'
 
 const DEBOUNCE_MS = 250
 
-// 헤더 종목 검색 — 입력이 멈추면 검색 API를 호출하고, 결과를 입력창 아래 목록으로 보여준다
+// 헤더 종목 검색 — 입력이 멈추면 검색 API를 호출하고, 결과를 입력창 아래 목록으로 보여준다.
+// 모바일(768px 이하)은 돋보기 버튼만 두고, 누르면 화면 전체를 덮는 검색 화면(full)을 연다
 export function StockSearch({ onSelect }: { onSelect: (hit: StockHit) => void }) {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<StockHit[]>([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const boxRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // 모바일 전체 화면 검색이 열려 있는지
+  const [full, setFull] = useState(false)
 
   // 디바운스 — 입력이 바뀌면 이전 타이머·요청을 취소하고 다시 기다린다
   useEffect(() => {
@@ -45,11 +50,33 @@ export function StockSearch({ onSelect }: { onSelect: (hit: StockHit) => void })
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
 
-  const select = (hit: StockHit) => {
-    onSelect(hit)
+  // 전체 화면 검색 중에는 뒤 페이지가 스크롤되지 않게 한다 — 페이지 스크롤은 html이 가진다
+  // (html에 overflow-x가 있어 body의 overflow는 화면 스크롤에 넘어가지 않는다)
+  useEffect(() => {
+    if (!full) return
+    const root = document.documentElement
+    root.style.overflow = 'hidden'
+    return () => {
+      root.style.overflow = ''
+    }
+  }, [full])
+
+  // 누른 순간 바로 그려 포커스한다 — 모바일 키보드는 터치 이벤트 안에서 포커스해야 열린다
+  const openFull = () => {
+    flushSync(() => setFull(true))
+    inputRef.current?.focus()
+  }
+  // 닫으면 입력·결과를 비운다
+  const closeFull = () => {
+    setFull(false)
+    setOpen(false)
     setQuery('')
     setHits([])
-    setOpen(false)
+  }
+
+  const select = (hit: StockHit) => {
+    onSelect(hit)
+    closeFull()
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -59,24 +86,38 @@ export function StockSearch({ onSelect }: { onSelect: (hit: StockHit) => void })
       setActive((i) => (i + step + hits.length) % Math.max(hits.length, 1))
     } else if (e.key === 'Enter' && hits[active]) {
       select(hits[active])
-    } else if (e.key === 'Escape') {
-      setOpen(false)
     }
   }
 
   return (
-    <div className="search" ref={boxRef}>
-      <input
-        type="search"
-        placeholder="종목명·코드 검색"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={onKeyDown}
-      />
+    <div className={full ? 'search full' : 'search'} ref={boxRef}>
+      {/* 모바일 — 돋보기 버튼 (PC에서는 숨김) */}
+      <button className="search-icon search-open" aria-label="종목 검색" onClick={openFull}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+      </button>
+      <div className="search-bar">
+        <input
+          ref={inputRef}
+          type="search"
+          placeholder="종목명·코드 검색"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+        />
+        {/* 전체 화면 검색 닫기 (PC에서는 숨김) */}
+        <button className="search-icon search-close" aria-label="검색 닫기" onClick={closeFull}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
       {open && query.trim() && (
         <ul className="search-results">
           {hits.length === 0 ? (
