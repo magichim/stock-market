@@ -22,7 +22,7 @@ const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW
 
 // 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 — 구분별, 사용자 거래량 많은 순으로 PAGE개씩.
 // 불러온 범위 전체를 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
-// 로그인하면 줄마다 관심 종목 토글(정사각형)을 보여준다
+// 로그인하면 줄마다 관심 종목 토글(별)을 보여준다
 export function StocksView({
   domestic,
   loggedIn,
@@ -40,13 +40,14 @@ export function StocksView({
     setGroup(g)
     setLimit(PAGE)
   }
-  // 불러온 목록 — 어느 구분·개수의 것인지 함께 둔다. 구분이 다르면(바꾼 직후) 아무것도 그리지 않는다
-  const [list, setList] = useState<{ group: string; limit: number; hasMore: boolean; stocks: Stock[] } | null>(null)
-  const current = list?.group === group ? list : null
-  const loadingMore = !!current && current.limit !== limit
   const [message, setMessage] = useState('')
-  // 관심 종목 코드 — 불러오기 전(또는 비로그인)에는 null이라 토글을 그리지 않는다
+  // 관심 종목 코드 — 비로그인이면 null이라 토글을 그리지 않는다
   const [watched, setWatchedSet] = useState<Set<string> | null>(null)
+  // 불러온 목록 — 어느 구분·개수의 것인지 함께 둔다. 구분이 다르면(바꾼 직후) 아무것도 그리지 않는다.
+  // 로그인 상태면 관심 목록까지 받은 뒤 그려, 별이 늦게 나타나 줄이 밀리지 않게 한다
+  const [list, setList] = useState<{ group: string; limit: number; hasMore: boolean; stocks: Stock[] } | null>(null)
+  const current = list?.group === group && (!loggedIn || watched) ? list : null
+  const loadingMore = !!current && current.limit !== limit
   // 요청 중인 토글 — 끝날 때까지 막는다
   const [toggling, setToggling] = useState<Set<string>>(new Set())
 
@@ -55,7 +56,8 @@ export function StocksView({
       setWatchedSet(null)
       return
     }
-    fetchWatchlist().then((symbols) => setWatchedSet(new Set(symbols)), () => setWatchedSet(null))
+    // 실패해도 목록은 보여준다 — 빈 관심 목록으로 시작
+    fetchWatchlist().then((symbols) => setWatchedSet(new Set(symbols)), () => setWatchedSet(new Set()))
   }, [loggedIn])
 
   // 누르면 바로 바꿔 보여주고, 실패하면 되돌린다
