@@ -34,6 +34,7 @@
 - **No emoji in UI** — Never use emoji in user-facing UI text or code. Use plain symbols (•, ·, — 등) instead.
 - **No loading text** — '불러오는 중…' 같은 로딩 중 텍스트를 화면에 표시하지 않는다. 로딩 중에는 아무것도 렌더링하지 않는다(`null`).
   - 예외: 요청을 보낸 버튼은 끝날 때까지 `disabled`로 막고 라벨을 '매수 중'처럼 'ㅇㅇ 중'으로 바꿔 표시한다.
+  - 예외: 메인 주요 지수(`HomeView`)는 첫 응답 전에 글자 없는 스켈레톤(회색 막대)을 보여준다.
 
 ## Stock Logos
 
@@ -53,3 +54,4 @@
 - When multiple approaches exist, briefly weigh them and pick one — don't implement all.
 - Prefer editing existing code over adding new files.
 - Verify changes work before declaring them done (`npm run build` for frontend).
+- 브라우저 자동화(Claude in Chrome 등)로 화면을 열어 확인하는 테스트는 요청이 있을 때만 한다. 기본 검증은 빌드 등 로컬 명령까지이고, 화면 확인이 필요해 보이면 제안만 한다.
