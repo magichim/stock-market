@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
@@ -33,7 +34,11 @@ def _now() -> Mapped[datetime]:
 
 class Stock(Base):
     __tablename__ = "stocks"
-    __table_args__ = (CheckConstraint("kind IN ('stock', 'etf')"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('stock', 'etf')"),
+        # 구분별 목록 (국내 KOSPI·KOSDAQ·ETF, 해외 단일·ETF) — 통화·종류·시장으로 거르고 표시 순서로 정렬
+        Index("idx_stocks_group", "currency", "kind", "market", "display_order", "symbol", postgresql_where=text("is_active")),
+    )
 
     id: Mapped[int] = _pk()
     symbol: Mapped[str] = mapped_column(String(12), unique=True)

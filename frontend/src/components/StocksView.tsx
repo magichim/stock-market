@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { fetchStocks, placeTrade, type MarketSession, type Stock } from '../api'
+import { useEffect, useState } from 'react'
+import { fetchStocks, placeTrade, type MarketSession, type Stock, type StockHit } from '../api'
 import { money, pct, trendClass } from '../format'
 import { StockLogo } from './StockLogo'
 
@@ -12,11 +12,21 @@ const SESSION_TEXT = {
   closed: '장 마감 · 평일 08:00–20:00에 거래할 수 있습니다 (NXT 미거래 종목은 09:00–15:30)',
 }
 
-// 종목 구분 — 국내는 시장(KOSPI·KOSDAQ), 해외는 단일. ETF는 따로 모은다. 종목이 없는 구분은 숨긴다
-const GROUP_ORDER = ['KOSPI', 'KOSDAQ', '단일', 'ETF']
-const groupOf = (s: Stock) => (s.kind === 'etf' ? 'ETF' : s.currency === 'KRW' ? s.market : '단일')
+// 종목 구분 — 서버가 구분별로 나눠 준다 (?group=). 국내는 시장(KOSPI·KOSDAQ)·ETF, 해외는 단일·ETF
+const GROUPS = {
+  domestic: [
+    { key: 'kospi', label: 'KOSPI' },
+    { key: 'kosdaq', label: 'KOSDAQ' },
+    { key: 'etf', label: 'ETF' },
+  ],
+  overseas: [
+    { key: 'stock', label: '단일' },
+    { key: 'etf', label: 'ETF' },
+  ],
+}
+const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW' ? s.market.toLowerCase() : 'stock')
 
-// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 + 시장가 매수·매도. 가격은 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
+// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록을 구분별로 + 시장가 매수·매도. 가격은 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
 export function StocksView({
   domestic,
   loggedIn,
@@ -26,50 +36,60 @@ export function StocksView({
   domestic: boolean
   loggedIn: boolean
   event?: string
-  focus?: { symbol: string } | null
+  focus?: StockHit | null
 }) {
-  const [stocks, setStocks] = useState<Stock[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const groups = domestic ? GROUPS.domestic : GROUPS.overseas
+  const [group, setGroup] = useState(() => (focus ? groupOf(focus) : groups[0].key))
+  // 불러온 목록 — 어느 구분의 것인지 함께 둔다. 지금 구분과 다르면(바꾼 직후) 아무것도 그리지 않는다
+  const [list, setList] = useState<{ group: string; stocks: Stock[] } | null>(null)
+  const stocks = list?.group === group ? list.stocks : null
   const [session, setSession] = useState<MarketSession>(null)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [message, setMessage] = useState('')
-  const [group, setGroup] = useState('')
-  // 검색으로 고른 종목이 목록에 들어오면 그 종목의 구분으로 바꾼다 — 렌더 중에 바꿔 스크롤 effect보다 먼저 반영한다
-  const [shown, setShown] = useState<typeof focus>(null)
-  const target = focus !== shown ? stocks.find((s) => s.symbol === focus?.symbol) : undefined
-  if (target) {
-    setShown(focus)
-    setGroup(groupOf(target))
+  // 검색으로 종목을 고르면 그 종목의 구분으로 바꾼다 — 렌더 중에 바꿔 이전 구분을 다시 부르지 않는다
+  const [prevFocus, setPrevFocus] = useState(focus)
+  if (focus !== prevFocus) {
+    setPrevFocus(focus)
+    if (focus) setGroup(groupOf(focus))
   }
   // 진행 중인 주문 — 끝날 때까지 모든 주문 버튼을 막고, 누른 버튼은 '매수 중'처럼 표시한다
   const [pending, setPending] = useState<{ symbol: string; side: 'buy' | 'sell' } | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      const data = await fetchStocks(domestic)
-      setStocks(data.stocks)
-      setSession(data.session)
-      setLoaded(true)
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : '종목을 불러오지 못했습니다.')
-    }
-  }, [domestic])
-
+  // 지금 구분만 불러온다. 구분을 바꾸면 늦게 온 이전 구분 응답은 버린다
   useEffect(() => {
+    let alive = true
+    const load = () =>
+      fetchStocks(domestic, group).then(
+        (data) => {
+          if (!alive) return
+          setList({ group, stocks: data.stocks })
+          setSession(data.session)
+        },
+        (err) => alive && setMessage(err instanceof Error ? err.message : '종목을 불러오지 못했습니다.'),
+      )
     load()
     const timer = setInterval(load, 30_000)
-    return () => clearInterval(timer)
-  }, [load])
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [domestic, group])
 
-  // 검색에서 고른 종목으로 스크롤 — 그 종목이 목록에 들어온 뒤에
+  // 검색에서 고른 종목으로 한 번 스크롤 — 그 종목이 목록에 들어온 뒤에
+  const [scrolled, setScrolled] = useState<typeof focus>(null)
+  const target = focus && focus !== scrolled && stocks?.some((s) => s.symbol === focus.symbol) ? focus : null
   const [focused, setFocused] = useState<string | null>(null)
   useEffect(() => {
-    if (!shown) return
-    document.getElementById(`stock-${shown.symbol}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    setFocused(shown.symbol)
+    if (!target) return
+    setScrolled(target)
+    document.getElementById(`stock-${target.symbol}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFocused(target.symbol)
+  }, [target])
+  useEffect(() => {
+    if (!focused) return
     const timer = setTimeout(() => setFocused(null), 1600)
     return () => clearTimeout(timer)
-  }, [shown])
+  }, [focused])
 
   const trade = async (symbol: string, side: 'buy' | 'sell') => {
     const quantity = quantities[symbol] || 1
@@ -85,10 +105,6 @@ export function StocksView({
   }
   const sideLabel = (symbol: string, side: 'buy' | 'sell') =>
     `${side === 'buy' ? '매수' : '매도'}${pending?.symbol === symbol && pending.side === side ? ' 중' : ''}`
-
-  const groups = GROUP_ORDER.filter((g) => stocks.some((s) => groupOf(s) === g))
-  const current = groups.includes(group) ? group : groups[0]
-  const list = stocks.filter((s) => groupOf(s) === current)
 
   // 종목 한 줄
   const stockRow = (s: Stock) => {
@@ -137,12 +153,12 @@ export function StocksView({
       {message && <p className="notice">{message}</p>}
       <div className="kind-filter">
         {groups.map((g) => (
-          <button key={g} className={g === current ? 'active' : ''} onClick={() => setGroup(g)}>
-            {g}
+          <button key={g.key} className={g.key === group ? 'active' : ''} onClick={() => setGroup(g.key)}>
+            {g.label}
           </button>
         ))}
       </div>
-      {loaded && list.length === 0 ? <p className="dim">종목이 없습니다.</p> : <ul className="stocks">{list.map(stockRow)}</ul>}
+      {stocks && (stocks.length === 0 ? <p className="dim">종목이 없습니다.</p> : <ul className="stocks">{stocks.map(stockRow)}</ul>)}
     </section>
   )
 }

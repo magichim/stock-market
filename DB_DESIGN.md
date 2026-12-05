@@ -58,6 +58,8 @@ CREATE TABLE stocks (
     last_price_at TIMESTAMPTZ,                    -- 최신가 수집 시각
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+-- 구분별 목록: GET /api/stocks/domestic?group=kospi|kosdaq|etf (KOSPI·KOSDAQ은 kind='stock', ETF는 kind='etf'), /overseas?group=stock|etf
+CREATE INDEX idx_stocks_group ON stocks (currency, kind, market, display_order, symbol) WHERE is_active;
 ```
 
 ### price_ticks

@@ -27,7 +27,7 @@ export function App() {
   // 거래할 계좌 — 빈 값이면 기본 계좌, 아니면 이벤트 slug
   const [event, setEvent] = useState('')
   // 검색에서 고른 종목 — 매번 새 객체라 같은 종목을 다시 골라도 이동한다
-  const [focus, setFocus] = useState<{ symbol: string } | null>(null)
+  const [focus, setFocus] = useState<StockHit | null>(null)
 
   useEffect(() => {
     fetchMe()
@@ -54,7 +54,7 @@ export function App() {
   // 검색 결과 선택 — 국내(KRW)·해외 종목 화면으로 가서 그 종목으로 스크롤
   const goToStock = (hit: StockHit) => {
     go(hit.currency === 'KRW' ? 'domestic' : 'overseas')
-    setFocus({ symbol: hit.symbol })
+    setFocus({ ...hit })
   }
 
   return (
@@ -76,14 +76,13 @@ export function App() {
         )}
 
         {tab === 'home' && <HomeView />}
-        {(tab === 'domestic' || tab === 'overseas') && (
-          <StocksView
-            key={tab}
-            domestic={tab === 'domestic'}
-            loggedIn={!!user}
-            event={event || undefined}
-            focus={focus}
-          />
+        {tab === 'domestic' && <StocksView domestic loggedIn={!!user} event={event || undefined} focus={focus} />}
+        {/* 해외주식은 준비 중 — 다시 열 때는 <StocksView domestic={false} … />로 바꾼다 */}
+        {tab === 'overseas' && (
+          <section className="panel">
+            <h2>해외주식</h2>
+            <p className="dim">해외주식은 준비 중입니다.</p>
+          </section>
         )}
         {tab === 'account' &&
           (user ? <AccountView event={event || undefined} /> : <p className="dim">로그인하면 내 계좌를 볼 수 있습니다.</p>)}

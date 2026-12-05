@@ -50,6 +50,8 @@ SCHEMA_PATCHES: list[str] = [
     # 전일 종가는 stock_closes(날짜별 종가)에서 읽는다
     "ALTER TABLE stocks DROP COLUMN IF EXISTS prev_close",
     "UPDATE stocks SET kind = 'etf' WHERE kind = 'stock' AND symbol IN ('069500', '229200', '379800', '379810', '091160', '305720')",
+    # 구분별 목록 조회 (GET /api/stocks/domestic?group=kospi|kosdaq|etf) — create_all은 기존 테이블에 인덱스를 만들지 않는다
+    "CREATE INDEX IF NOT EXISTS idx_stocks_group ON stocks (currency, kind, market, display_order, symbol) WHERE is_active",
 ]
 
 

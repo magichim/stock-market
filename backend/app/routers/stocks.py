@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, or_, select
@@ -11,18 +12,22 @@ router = APIRouter(prefix="/api/stocks")
 
 
 @router.get("/domestic")
-async def domestic_stocks() -> dict:
-    """국내 종목(KRW) 목록."""
+async def domestic_stocks(group: Literal["kospi", "kosdaq", "etf"] | None = None) -> dict:
+    """국내 종목(KRW) 목록. group — kospi·kosdaq은 그 시장의 개별 종목(ETF 제외), etf는 ETF. 없으면 전부."""
+    if group == "etf":
+        return await list_stocks(Stock.currency == "KRW", Stock.kind == "etf")
+    if group:
+        return await list_stocks(Stock.currency == "KRW", Stock.kind == "stock", Stock.market == group.upper())
     return await list_stocks(Stock.currency == "KRW")
 
 
 @router.get("/overseas")
-async def overseas_stocks() -> dict:
-    """해외 종목(KRW 외 통화) 목록."""
-    return await list_stocks(Stock.currency != "KRW")
+async def overseas_stocks(group: Literal["stock", "etf"] | None = None) -> dict:
+    """해외 종목(KRW 외 통화) 목록. group — stock(개별 종목) | etf. 없으면 전부."""
+    return await list_stocks(Stock.currency != "KRW", *([Stock.kind == group] if group else []))
 
 
-async def list_stocks(region) -> dict:
+async def list_stocks(*filters) -> dict:
     async with SessionLocal() as session:
         # 등락률 기준 — 최신가가 찍힌 날(KST)보다 앞선 마지막 종가. 그날 15:30:00에 기록되는 당일 종가는 애프터마켓에도 쓰지 않는다
         close_price = (
@@ -37,7 +42,7 @@ async def list_stocks(region) -> dict:
         )
         rows = (
             await session.execute(
-                select(Stock, close_price).where(Stock.is_active, region).order_by(Stock.display_order, Stock.symbol)
+                select(Stock, close_price).where(Stock.is_active, *filters).order_by(Stock.display_order, Stock.symbol)
             )
         ).all()
         now = now_kst()

@@ -135,8 +135,11 @@ export interface StockHit {
 export const searchStocks = async (q: string, signal?: AbortSignal) =>
   json<StockHit[]>(await send(`/api/stocks/search?q=${encodeURIComponent(q)}`, { signal }))
 
-export const fetchStocks = async (domestic: boolean) =>
-  json<{ session: MarketSession; stocks: Stock[] }>(await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}`))
+// 종목 목록 — group: 국내 kospi·kosdaq·etf, 해외 stock·etf
+export const fetchStocks = async (domestic: boolean, group: string) =>
+  json<{ session: MarketSession; stocks: Stock[] }>(
+    await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}?group=${group}`),
+  )
 // 주요 지수·환율 — 실패한 항목은 price·prev_close가 null
 export type MarketIndex = { name: string; price: number | null; prev_close: number | null }
 export const fetchIndices = async () => json<MarketIndex[]>(await send('/api/indices'))
