@@ -25,6 +25,9 @@ cp .env.example .env   # KIS Developers에서 받은 앱키·시크릿·계좌
 ./server.sh dev        # start|dev|stop|restart|status|log, PORT 기본 8200
 ```
 
+- 직접 실행: `uv run uvicorn app.main:app --host 127.0.0.1 --port 8200` (`uv run kis-gateway`도 가능).
+- 실행 방식과 관계없이 Uvicorn·앱 로그는 `kis/.run/uvicorn.log`에 추가된다. `./server.sh log`로 볼 수 있다. `server.sh`로 실행할 때의 콘솔 출력과 초기 실행 실패 내용은 `kis/.run/console.log`에 따로 남는다.
+
 - `http://localhost:8200/` 모니터링 — 프로세스, 투자 환경, 앱키·토큰 상태, 호출 통계, 최근 호출
 - `http://localhost:8200/apis` API 목록 — 검색, 파라미터, 설명, 조회 API 직접 호출
 

@@ -42,7 +42,9 @@ kis/
       style.css      두 페이지 공통 스타일
   vendor/            koreainvestment/open-trading-api — server.sh의 VENDOR_COMMIT 커밋 (git 제외)
   .run/              실행 중 생기는 파일 (git 제외)
-    uvicorn.pid, uvicorn.log        server.sh가 쓴다
+    uvicorn.pid                     server.sh가 쓴다
+    uvicorn.log                     직접 실행·server.sh 공통 로그
+    console.log                     server.sh 콘솔 출력
     home/KIS/config/kis_devlp.yaml  .env로 만든 KIS 설정 (권한 600)
     home/KIS/config/KIS{날짜}_{svr}  KIS 접근 토큰 (하루 단위)
 ```
@@ -123,7 +125,7 @@ backend 수집기가 쓰는 묶음 조회. 종목 하나가 실패해도 나머�
 ## 시간
 
 - 게이트웨이 코드는 시각을 UTC로 얻고, KIS에 넘기는 날짜만 KST(UTC+9 고정)로 바꾼다 (`quotes.today_kst`).
-- KIS 샘플(`vendor/kis_auth.py`)은 토큰 만료를 시스템 시간으로 판단한다. KIS가 만료 시각을 한국 시간으로 주므로 `server.sh`가 프로세스 시간대를 `TZ=KST-9`로 고정한다. `uv run kis-gateway`(`main.run`)도 같은 값과 `log.json`을 쓴다. `uvicorn`을 직접 띄울 때는 `TZ=KST-9`와 `--log-config log.json`을 직접 준다.
+- KIS 샘플(`vendor/kis_auth.py`)은 토큰 만료를 시스템 시간으로 판단한다. KIS가 만료 시각을 한국 시간으로 주므로 `server.sh`가 프로세스 시간대를 `TZ=KST-9`로 고정한다. `uv run kis-gateway`(`main.run`)도 같은 값을 쓴다. `uvicorn`을 직접 띄울 때는 `TZ=KST-9`를 직접 준다. 로그는 실행 방식에 관계없이 `log.json` 설정을 적용해 `.run/uvicorn.log`에 쌓인다.
 
 ## 아직 없는 것
 

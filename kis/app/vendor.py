@@ -10,6 +10,7 @@ import ast
 import importlib.util
 import inspect
 import json
+import logging
 import os
 import re
 import subprocess
@@ -25,6 +26,7 @@ import yaml
 
 from .config import ROOT, settings
 
+log = logging.getLogger(__name__)
 VENDOR = ROOT / "vendor"
 EXAMPLES = VENDOR / "examples_llm"
 HOME = ROOT / ".run" / "home"
@@ -145,6 +147,7 @@ def _kis_auth():
             if not res.isOK():
                 upstream["errors"] += 1
                 _last_error = {"code": res.getErrorCode(), "message": res.getErrorMessage()}
+                log.warning("KIS %s error %s: %.500s", args[0], _last_error["code"], _last_error["message"])
             return res
 
         kis_auth._url_fetch = tracked_fetch
