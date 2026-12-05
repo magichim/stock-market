@@ -39,6 +39,7 @@
 
 - 레퍼런스는 브라우저에서 보고 확대해 좌표를 따서 직접 그린다. 로고 파일을 내려받아 그대로 넣지 않는다 (내려받아야 하면 먼저 승인을 받는다).
 - 예외 — 국내 상장사 일괄 변환 (2026-11-28 승인): https://companieslogo.com/logos/south-korea/ 에 SVG가 있는 종목은 아이콘 SVG(다크용 `.D`가 아닌 것, 없으면 `_BIG` 워드마크)를 받아 규칙에 맞게 감쌌다 — 흰 바탕 `<rect>` + `<title>` + 가운데 44px(가로세로비 2 이상인 워드마크는 52px) 안에 원본 viewBox를 중첩 `<svg>`로 넣는다. 원본의 `<style>`·`<g>`·`clipPath`·`linearGradient`는 그대로 두고, `<image>`·`<script>`·외부 참조·`<text>`가 없는지 확인했다. 사이트에 없는 종목은 첫 글자 표시로 남는다.
+- 예외 — KOSPI 빈 로고 Wikimedia Commons 변환 (2026-12-05 승인): 위 사이트에 없던 KOSPI 종목은 위키백과 정보상자·Wikidata 로고(P154)의 Commons SVG를 받아 같은 방식으로 감쌌다. 다만 28px에서 안 보이는 가로 워드마크는 심볼 영역만 중첩 `<svg>`의 viewBox로 잘라 44px로 넣었고(신한·우리·한전 등), 삼성 계열사는 타원과 사명을 두 줄로 쌓았다(중첩 `<svg>` 두 개에 같은 원본, viewBox만 다르게). 같은 그룹 심볼(LG·SK·한화·롯데 등)은 기존 파일을 복사해 `<title>`만 바꿨다. Commons에 SVG가 없는 종목(비트맵뿐이거나 파일 없음)은 첫 글자 표시로 남는다.
 - 같은 회사의 옛 로고와 헷갈리지 않게 최신 CI인지 확인한다 (예: 기아는 2021년 워드마크, 삼성은 타원 없는 워드마크).
 - 완성하면 레퍼런스와 나란히 놓고 큰 크기와 28–40px 둘 다에서 비교한다.
 
@@ -203,6 +204,48 @@
 | 네오위즈 | 095660 | `#E31837` |
 | 컴투스 | 078340 | `#DC2728` |
 | 데브시스터즈 | 194480 | `#FF5F00` |
+
+### Wikimedia Commons에서 변환한 KOSPI 로고
+
+원본은 Commons 파일명(`commons.wikimedia.org/wiki/File:…`). 모두 흰 바탕.
+
+| 종목 | 코드 | 원본 | 로고 | 색 |
+|---|---|---|---|---|
+| 삼성전기 | 009150 | `Samsung Electro-Mechanics logo (korean).svg` | 타원 / 삼성전기 두 줄 | `#034EA2` |
+| 삼성생명 | 032830 | `Samsung life logo.svg` | 타원 / 삼성생명 두 줄 | `#2347A3` |
+| 삼성SDI | 006400 | `Samsung SDI logo (english).svg` | 타원 / SDI 두 줄 | `#034F9E` |
+| 신한지주 | 055550 | `Shinhan Financial Group logo.svg` | 심볼 | `#CA953E`, `#4DC6F4`, `#3B98DA` |
+| 우리금융지주 | 316140 | `Logo of Woori Bank.svg` | 심볼 (우리은행 파일) | `#0869AB` |
+| POSCO홀딩스 | 005490 | `POSCO logo.svg` | 워드마크 | `#00588A` |
+| 한국전력 | 015760 | `KEPCO logo.svg` | 심볼 | `#ED1C24` |
+| 한전KPS | 051600 | `KEPCO KPS Logo.svg` | 심볼 | `#ED1C24` |
+| SK이노베이션 | 096770 | `SK Innovation.svg` | 날개 + SK innovation | `#E41937`, `#F46F19` |
+| SK텔레콤 | 017670 | `SK Telecom Logo.svg` | 날개 + SK telecom | `#F57F26`, `#E71836` |
+| KT | 030200 | `KT Corp 2D logo.svg` | kt | `#ED1C24`, `#231F20` |
+| 대한항공 | 003490 | `Korean Air 2025.svg` | 2025 심볼 | `#051766` |
+| 미래에셋증권 | 006800 | `Mirae Asset Logo.svg` | 워드마크 | `#004179`, `#F6821F` |
+| 현대제철 | 004020 | `Hyundai Steel logo.svg` | 심볼 | `#0A2972`, `#00A0C8` |
+| 현대해상 | 001450 | `Hyundai Insurance logo.svg` | H 심볼 | `#F18D00` |
+| 현대엘리베이터 | 017800 | `Hyundai Elevator logo.svg` | 심볼 | `#FFB300`, `#008837` |
+| 현대백화점 | 069960 | `Hyundai Department Store Group CI.svg` | 워드마크 | `#009C7D`, `#E59D00` |
+| 현대위아 | 011210 | `Hyundai Wia logo.svg` | 워드마크 | `#003B83`, `#E60012` |
+| 넷마블 | 251270 | `Netmarble Logo.svg` | 워드마크 | `#5C3824` |
+| 한국앤컴퍼니 | 000240 | `Hankook Logo 2024.svg` | 날개 심볼 | `#DB5200` |
+| 이마트 | 139480 | `Emart Logo.svg` | 워드마크 | `#494B57`, `#FEB415` |
+| DL이앤씨 | 375500 | `DL Logo.svg` | 워드마크 | `#0A2240` |
+| DL | 000210 | `DL Logo.svg` | 워드마크 | `#0A2240` |
+| 씨에스윈드 | 112610 | `CS Wind logo.svg` | 워드마크 | `#0862A6` |
+| HL만도 | 204320 | `HL Mando RGB.svg` | HL / Mando 두 줄 | `#000000`, `#00B4ED` |
+| 동원산업 | 006040 | `Dongwon logo.svg` | 워드마크 | `#0065BD` |
+| 동원시스템즈 | 014820 | `Dongwon logo.svg` | 워드마크 | `#0065BD` |
+| 풍산 | 103140 | `Poongsan Logo.svg` | 워드마크 | `#DBBF68` |
+| 세아제강지주 | 003030 | `Seah logo.svg` | 워드마크 | `#3B4951`, `#E54E2B` |
+| 세아베스틸지주 | 001430 | `Seah logo.svg` | 워드마크 | `#3B4951`, `#E54E2B` |
+| 한일시멘트 | 300720 | `Hanil Cement.svg` | 심볼 | `#1C63B7` |
+| 태광산업 | 003240 | `Taekwang Logos.svg` | 심볼 | `#000000` |
+| 한샘 | 009240 | `Hanssem logo.svg` | 워드마크 | `#D7182A`, `#FCAF17`, `#0057A0` |
+
+같은 그룹 심볼을 복사한 종목 — LG디스플레이(034220)·LG생활건강(051900) ← LG전자, SK바이오사이언스(302440)·SK아이이테크놀로지(361610)·SK케미칼(285130) ← SK, 한화생명(088350)·한화머시너리앤서비스홀딩스(0220W0) ← 한화, 롯데칠성(005300)·롯데웰푸드(280360)·롯데정밀화학(004000) ← 롯데지주, 오리온홀딩스(001800) ← 오리온, HD현대마린엔진(071970) ← HD현대, OCI(456040) ← OCI홀딩스, 아모레퍼시픽홀딩스(002790) ← 아모레퍼시픽, GS리테일(007070) ← GS.
 
 ## 확인
 
