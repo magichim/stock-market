@@ -12,11 +12,21 @@ export interface User {
 // has_session 표시 쿠키(.agisaja.com)로 로그인 여부만 안다 — 토큰 쿠키는 HttpOnly라 읽을 수 없다
 export const hasSession = () => document.cookie.split('; ').some((c) => c.startsWith('has_session='))
 
-// access 만료 시 agisaja.com에서 재발급 — 동시에 여러 요청이 401을 받아도 refresh는 한 번만
+// 상태 코드를 담은 오류 — 로그인 상태는 401일 때만 푼다
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+// access 만료 시 agisaja.com에서 재발급 — 동시에 여러 요청이 401을 받아도 refresh는 한 번만.
+// 결과: true = 갱신됨 또는 세션 만료(agisaja.com이 쿠키를 지움), false = 네트워크 오류·5xx라 세션 상태를 알 수 없음
 let refreshing: Promise<boolean> | null = null
 function refreshSession(): Promise<boolean> {
   refreshing ??= fetch(`${AUTH_ORIGIN}/api/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((res) => res.ok)
+    .then((res) => res.ok || res.status === 401)
     .catch(() => false)
     .finally(() => {
       refreshing = null
@@ -24,17 +34,18 @@ function refreshSession(): Promise<boolean> {
   return refreshing
 }
 
-// 401이면 refresh 후 한 번 더 보낸다. refresh가 실패하면 agisaja.com이 세션 쿠키를 지우므로 재시도는 비로그인으로 처리된다
+// 401이면 refresh 후 한 번 더 보낸다. refresh가 실패하면 agisaja.com이 세션 쿠키를 지우므로 재시도는 비로그인으로 처리된다.
+// refresh 자체가 실패하면(네트워크 오류·5xx) 만료된 access로 재시도해 401 → 로그아웃 처리되므로, 401이 아닌 오류로 던져 로그인 상태를 유지한다
 async function send(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, init)
   if (res.status !== 401 || !hasSession()) return res
-  await refreshSession()
+  if (!(await refreshSession())) throw new ApiError(503, '일시적인 오류로 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.')
   return fetch(path, init)
 }
 
 export async function fetchMe(): Promise<User | null> {
   const res = await send('/api/me')
-  if (!res.ok) throw new Error(`/api/me ${res.status}`)
+  if (!res.ok) throw new ApiError(res.status, `/api/me ${res.status}`)
   return (await res.json()).user
 }
 

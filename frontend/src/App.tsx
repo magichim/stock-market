@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchEvents, fetchMe, logout, type StockEvent, type StockHit, type User } from './api'
+import { ApiError, fetchEvents, fetchMe, logout, type StockEvent, type StockHit, type User } from './api'
 import { AccountView } from './components/AccountView'
 import { Header } from './components/Header'
 import { HomeView } from './components/HomeView'
@@ -30,15 +30,28 @@ export function App() {
   const [focus, setFocus] = useState<StockHit | null>(null)
 
   useEffect(() => {
-    fetchMe()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false))
+    // 세션이 거부됐을 때(401 — refresh도 실패)만 로그아웃 상태로. 네트워크 오류·5xx·요청 중단은 세션이 유효한지 알 수 없으므로 상태를 유지한다
+    const loadMe = () =>
+      fetchMe()
+        .then(setUser)
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 401) setUser(null)
+        })
+        .finally(() => setLoading(false))
+    loadMe()
     fetchEvents().then(setEvents, () => setEvents([]))
+    // agisaja.com에서 로그인하고 뒤로가기로 bfcache 복원되면 JS가 다시 실행되지 않아 로그인 전 상태로 남는다 — 복원 때 세션을 다시 확인한다
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) loadMe()
+    }
     // 뒤로·앞으로 가기
     const onPop = () => setTab(tabFromPath())
+    window.addEventListener('pageshow', onShow)
     window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('pageshow', onShow)
+      window.removeEventListener('popstate', onPop)
+    }
   }, [])
 
   const handleLogout = async () => {

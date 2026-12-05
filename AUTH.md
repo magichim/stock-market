@@ -53,6 +53,10 @@ stock 프론트                    stock 백엔드              agisaja.com 백�
 ```
 - 동시에 여러 요청이 401을 받아도 refresh는 한 번만 보낸다 (`frontend/src/api.ts` `refreshSession`)
 - refresh가 실패하면(만료·폐기·탈취 감지) agisaja.com이 세션 쿠키를 지우고 401을 반환한다. 재시도는 비로그인으로 처리된다
+- refresh 자체가 네트워크 오류·5xx로 실패하면 세션이 유효한지 알 수 없으므로, 재시도하지 않고 503 오류(`ApiError`)를 던져 로그인 상태를 유지한다 — 만료된 access로 재시도하면 401이 돼 로그아웃처럼 보이기 때문이다
+- `/api/me` 실패는 401일 때만 로그아웃 상태로 바꾼다 (`App.tsx`). 네트워크 오류·5xx·요청 중단은 상태를 유지한다
+- 뒤로가기로 bfcache 복원되면(`pageshow`, `persisted`) `/api/me`를 다시 확인한다 — agisaja.com에서 로그인하고 돌아온 경우 로그인 전 화면이 남지 않게
+- refresh 토큰 교체 경합(두 사이트·여러 탭의 동시 refresh)은 agisaja.com 서버가 30초 유예로 처리한다 (predict-market `ROTATION_GRACE`)
 
 ### 로그아웃
 `POST https://agisaja.com/api/auth/logout` (`credentials: 'include'`)
