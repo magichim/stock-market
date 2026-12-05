@@ -1,6 +1,8 @@
-"""로그 시각을 KST(UTC+9 고정)로 찍는 형식 — 서버의 시스템 시간대와 무관하다. uvicorn·앱 로그 모두 log.json(--log-config)이 이 형식을 쓴다."""
+"""서버 시간대와 무관한 KST 로그 형식과 파일 핸들러."""
 
+import logging
 import time
+from pathlib import Path
 
 from uvicorn.logging import AccessFormatter, DefaultFormatter
 
@@ -15,3 +17,9 @@ class KstFormatter(DefaultFormatter):
 
 class KstAccessFormatter(AccessFormatter):
     converter = staticmethod(kst_time)
+
+
+def file_handler() -> logging.FileHandler:
+    path = Path(__file__).resolve().parent.parent / ".run" / "uvicorn.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return logging.FileHandler(path, encoding="utf-8")

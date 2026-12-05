@@ -5,6 +5,8 @@
 /quotes  수집기용 묶음 조회 (quotes.py)
 """
 
+import json
+import logging.config
 import os
 import sys
 import time
@@ -18,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import quotes, vendor
 from .config import ROOT, settings
+
+logging.config.dictConfig(json.loads((ROOT / "log.json").read_text(encoding="utf-8")))
 
 STATIC = Path(__file__).parent / "static"
 STARTED = time.time()

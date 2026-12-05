@@ -33,12 +33,25 @@
       "formatter": "app",
       "class": "logging.StreamHandler",
       "stream": "ext://sys.stderr"
+    },
+    "file_default": {
+      "formatter": "default",
+      "()": "app.logkst.file_handler"
+    },
+    "file_access": {
+      "formatter": "access",
+      "()": "app.logkst.file_handler"
+    },
+    "file_app": {
+      "formatter": "app",
+      "()": "app.logkst.file_handler"
     }
   },
   "loggers": {
     "uvicorn": {
       "handlers": [
-        "default"
+        "default",
+        "file_default"
       ],
       "level": "INFO",
       "propagate": false
@@ -48,7 +61,8 @@
     },
     "uvicorn.access": {
       "handlers": [
-        "access"
+        "access",
+        "file_access"
       ],
       "level": "INFO",
       "propagate": false
@@ -56,7 +70,8 @@
   },
   "root": {
     "handlers": [
-      "app"
+      "app",
+      "file_app"
     ],
     "level": "INFO"
   }

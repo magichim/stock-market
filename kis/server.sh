@@ -13,6 +13,7 @@ RUN_DIR=.run
 VENDOR_COMMIT="${VENDOR_COMMIT:-74b0a082fa67a0be5bf53f561719c853890ed2df}"
 PID_FILE="$RUN_DIR/uvicorn.pid"
 LOG_FILE="$RUN_DIR/uvicorn.log"
+CONSOLE_LOG="$RUN_DIR/console.log"
 
 # 터미널 출력 + 로그 파일에 타임스탬프와 함께 기록
 log() { mkdir -p "$RUN_DIR"; echo "[$(date '+%F %T')] [server.sh] $*" | tee -a "$LOG_FILE"; }
@@ -31,7 +32,7 @@ start() {
   fi
   log "시작 시도 (port $PORT, ${mode_flags[*]})"
   nohup uv run uvicorn app.main:app --host 127.0.0.1 --port "$PORT" "${mode_flags[@]}" --timeout-graceful-shutdown 3 --log-config log.json \
-    >>"$LOG_FILE" 2>&1 </dev/null &
+    >>"$CONSOLE_LOG" 2>&1 </dev/null &
   echo $! >"$PID_FILE"
   # HTTP 응답까지 기다린다
   for _ in {1..60}; do
@@ -44,7 +45,7 @@ start() {
   else
     log "시작 실패 — 프로세스 종료됨"
   fi
-  echo "로그 확인: $LOG_FILE"; tail -n 20 "$LOG_FILE"; rm -f "$PID_FILE"; exit 1
+  echo "로그 확인: $LOG_FILE, $CONSOLE_LOG"; tail -n 20 "$CONSOLE_LOG"; rm -f "$PID_FILE"; exit 1
 }
 
 stop() {
