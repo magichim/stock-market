@@ -93,10 +93,12 @@ if FRONTEND_DIST.is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa_fallback(path: str) -> FileResponse:
-        """빌드 산출물 파일이면 그대로, 나머지 경로는 index.html로 응답한다. 없는 /api 경로는 404."""
+        """빌드 산출물 파일이면 그대로, 나머지 경로는 index.html로 응답한다. 없는 /api 경로는 404.
+        index.html은 배포 후 새 해시 번들을 바로 받도록 no-cache로 낸다."""
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404)
         file = (FRONTEND_DIST / path).resolve()
-        if path and file.is_file() and file.is_relative_to(FRONTEND_DIST):
-            return FileResponse(file)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        if not (path and file.is_file() and file.is_relative_to(FRONTEND_DIST)):
+            file = FRONTEND_DIST / "index.html"
+        headers = {"Cache-Control": "no-cache"} if file.name == "index.html" else None
+        return FileResponse(file, headers=headers)
