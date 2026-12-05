@@ -16,6 +16,7 @@ INDICES = [
     ("^KQ11", "코스닥"),
     ("^DJI", "다우존스"),
     ("^IXIC", "나스닥"),
+    ("^GSPC", "S&P 500"),
     ("KRW=X", "원/달러 환율"),
 ]
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}"

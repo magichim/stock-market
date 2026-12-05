@@ -12,12 +12,6 @@ const SESSION_TEXT = {
   closed: '장 마감 · 평일 08:00–20:00에 거래할 수 있습니다 (NXT 미거래 종목은 09:00–15:30)',
 }
 
-// 국내(KRW) · 해외(그 외 통화) 탭 — URL(/domestic, /overseas)은 App이 관리한다
-const MARKETS = [
-  { label: '국내주식', domestic: true },
-  { label: '해외주식', domestic: false },
-]
-
 // 종목 구분 — 국내는 시장(KOSPI·KOSDAQ), 해외는 단일. ETF는 따로 모은다. 종목이 없는 구분은 숨긴다
 const GROUP_ORDER = ['KOSPI', 'KOSDAQ', '단일', 'ETF']
 const groupOf = (s: Stock) => (s.kind === 'etf' ? 'ETF' : s.currency === 'KRW' ? s.market : '단일')
@@ -25,13 +19,11 @@ const groupOf = (s: Stock) => (s.kind === 'etf' ? 'ETF' : s.currency === 'KRW' ?
 // 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 + 시장가 매수·매도. 가격은 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
 export function StocksView({
   domestic,
-  onMarket,
   loggedIn,
   event,
   focus,
 }: {
   domestic: boolean
-  onMarket: (domestic: boolean) => void
   loggedIn: boolean
   event?: string
   focus?: { symbol: string } | null
@@ -143,13 +135,6 @@ export function StocksView({
     <section className="panel">
       <p className="dim">{TRADING_ENABLED ? SESSION_TEXT[session ?? 'closed'] : '매수·매도는 잠시 중단되었습니다'}</p>
       {message && <p className="notice">{message}</p>}
-      <nav className="filter-tabs">
-        {MARKETS.map((m) => (
-          <button key={m.label} className={m.domestic === domestic ? 'active' : ''} onClick={() => onMarket(m.domestic)}>
-            {m.label}
-          </button>
-        ))}
-      </nav>
       <div className="kind-filter">
         {groups.map((g) => (
           <button key={g} className={g === current ? 'active' : ''} onClick={() => setGroup(g)}>

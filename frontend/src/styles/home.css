@@ -1,7 +1,7 @@
 /* 메인 주요 지수 (HomeView) */
 .indices {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -22,20 +22,42 @@
   font-size: 18px;
 }
 
+/* 첫 응답 전 자리 표시 — 회색 막대가 천천히 깜빡인다 */
+.skeleton {
+  display: block;
+  height: 13px;
+  margin: 2px 0;
+  border-radius: 4px;
+  background: var(--border);
+  animation: skeleton-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.skeleton-lg {
+  height: 20px;
+}
+
+/* 값·등락 줄은 실제 숫자처럼 오른쪽에 */
+.index .skeleton + .skeleton {
+  align-self: flex-end;
+}
+
+@keyframes skeleton-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (max-width: 1024px) {
+  .indices {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
   .indices {
     grid-template-columns: repeat(2, 1fr);
   }
-}
-
-/* 국내·해외 종목 화면 이동 — 지수 아래 같은 너비 버튼 두 개 */
-.market-nav {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.market-nav .btn {
-  padding: 14px;
-  font-size: 15px;
 }

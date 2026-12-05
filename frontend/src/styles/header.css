@@ -1,4 +1,4 @@
-/* 헤더 — App */
+/* 헤더 — Header */
 
 .header {
   background: #fff;
@@ -83,7 +83,8 @@
 }
 
 .nav button,
-.menu button {
+.menu button,
+.market-nav button {
   padding: 8px 12px;
   border: none;
   border-radius: 8px;
@@ -99,7 +100,9 @@
 .nav button:hover,
 .nav button.active,
 .menu button:hover,
-.menu button.active {
+.menu button.active,
+.market-nav button:hover,
+.market-nav button.active {
   background: var(--bg);
   color: var(--text);
 }
@@ -168,9 +171,21 @@
   object-fit: cover;
 }
 
+/* 아랫줄(서브 헤더) — 모든 화면에서 국내·해외 종목 화면 이동 (버튼 모양은 .nav와 같다) */
+.market-nav {
+  /* 줄은 화면 끝까지, 버튼은 header-inner(최대 1600px)와 같은 왼쪽 선에 */
+  padding: 4px max(24px, calc((100% - 1600px) / 2 + 24px));
+  display: flex;
+  gap: 4px;
+}
+
 @media (max-width: 768px) {
   .header-inner {
     padding: 8px 12px;
+  }
+
+  .market-nav {
+    padding: 4px 12px;
   }
 
   .nav {
