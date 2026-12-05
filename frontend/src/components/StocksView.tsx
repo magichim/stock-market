@@ -155,13 +155,15 @@ export function StocksView({
             {s.symbol} · {s.market}
           </div>
         </div>
-        <div className="stock-close num">
-          {s.close_price === null ? '—' : money(s.close_price, s.currency)}
-          <div className="dim">전일 종가</div>
-        </div>
-        <div className="stock-price num">
-          {s.price === null ? '—' : money(s.price, s.currency)}
-          <div className={change === null ? 'dim' : trendClass(change)}>{change === null ? '—' : pct(change)}</div>
+        <div className="stock-quote">
+          <div className="stock-close num">
+            {s.close_price === null ? '—' : money(s.close_price, s.currency)}
+            <div className="dim">전일 종가</div>
+          </div>
+          <div className="stock-price num">
+            {s.price === null ? '—' : money(s.price, s.currency)}
+            <div className={change === null ? 'dim' : trendClass(change)}>{change === null ? '—' : pct(change)}</div>
+          </div>
         </div>
       </li>
     )

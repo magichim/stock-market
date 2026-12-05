@@ -75,9 +75,10 @@
   color: #fff;
 }
 
-/* 전일 종가 · 현재가 — 오른쪽 정렬 */
-.stock-close,
-.stock-price {
+/* 전일 종가 · 현재가 — 가로로 나란히, 오른쪽 정렬 */
+.stock-quote {
+  display: flex;
+  gap: 16px;
   text-align: right;
 }
 
@@ -102,5 +103,17 @@
   }
   to {
     background: transparent;
+  }
+}
+
+/* 모바일 — 줄 높이·간격을 줄이고 전일 종가는 숨긴다 (현재가·등락률만). 태블릿은 PC와 같다 */
+@media (max-width: 768px) {
+  .stock {
+    gap: 10px;
+    padding: 8px 2px;
+  }
+
+  .stock-close {
+    display: none;
   }
 }
