@@ -1,13 +1,15 @@
 /* 헤더 종목 검색 (StockSearch) */
-/* 검색창은 왼쪽(메뉴 옆)에 280px로 고정 — 오른쪽 header-actions(로그인·사용자)의 너비가 바뀌어도 움직이거나 줄지 않는다 */
+/* 검색창은 오른쪽, header-actions(로그인·사용자) 바로 옆에 280px로 둔다 — 사용자 영역이 넓어져도 줄지 않는다 */
 .search {
   position: relative;
   flex: none;
   width: 280px;
+  margin-left: auto;
 }
 
 .search + .header-actions {
   flex: none;
+  margin-left: 0;
 }
 
 .search-bar {
@@ -112,11 +114,6 @@
 @media (max-width: 768px) {
   .search {
     width: auto;
-    margin-left: auto;
-  }
-
-  .search + .header-actions {
-    margin-left: 0;
   }
 
   .search-open {
