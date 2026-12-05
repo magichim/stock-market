@@ -49,11 +49,17 @@ predict-market `backend/.env`에 `TRUSTED_ORIGINS=http://localhost:5273`을 추�
 
 ## 운영
 
-nginx가 모든 요청을 백엔드(8100)로 넘긴다. `frontend/dist`가 있으면 백엔드가 `/api/*`는 API로, 빌드 파일은 그대로, 나머지 경로는 `index.html`로 응답한다 (`backend/app/main.py`). dist는 백엔드 시작 시점에 확인하므로 빌드 후 백엔드를 시작(재시작)한다.
+nginx가 모든 요청을 백엔드(8100)로 넘긴다. `frontend/dist`가 있으면 백엔드가 `/api/*`는 API로, 빌드 파일은 그대로, 나머지 경로는 `index.html`로 응답한다 (`backend/app/main.py`). dist가 있는지는 백엔드 시작 시점에 확인하므로 **첫 배포**는 빌드 후 백엔드를 시작(재시작)한다.
 
 ```bash
-cd frontend && npm ci && npm run build
-cd ../backend && ./server.sh restart   # start|dev|stop|restart|status|log, PORT 기본 8100
+cd frontend && npm ci && npm run build:deploy
+cd ../backend && ./server.sh restart   # 첫 배포·백엔드 변경 때만. start|dev|stop|restart|status|log, PORT 기본 8100
 ```
+
+`build:deploy`는 서비스 중인 dist를 건드리지 않고 `dist-next`에 빌드한 뒤 폴더 이름만 바꿔 교체한다. 백엔드는 요청마다 `frontend/dist`에서 파일을 읽으므로 프론트만 바뀐 배포는 재시작이 필요 없다.
+
+- 빌드가 실패하면 기존 dist가 그대로 남는다.
+- 이전 빌드의 해시 파일 중 최근 7일 안의 것(`assets/` 바로 아래)을 새 빌드에 옮겨 둔다 — 배포 전에 연 페이지가 옛 해시 파일을 요청해도 404가 나지 않게. 같은 이름은 덮어쓰지 않고(`cp -n`), 수정 시각을 유지해(`-p`) 7일이 지나면 빠진다.
+- 종목 로고(`assets/stock-logo/`, 고정 이름)는 새 빌드에 항상 들어 있어 옮기지 않는다.
 
 `server.sh`는 `uv run uvicorn app.main:app --port 8100 --workers 2 --log-config log.json`를 백그라운드로 띄우고 pid·로그를 `backend/.run/`에 둔다.

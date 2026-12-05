@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:deploy": "tsc -b && vite build --outDir dist-next --emptyOutDir && (find dist/assets -maxdepth 1 -type f -mtime -7 -exec cp -pn {} dist-next/assets/ \\; 2>/dev/null || true) && rm -rf dist-old && (mv dist dist-old 2>/dev/null || true) && mv dist-next dist && rm -rf dist-old",
     "preview": "vite preview"
   },
   "dependencies": {
