@@ -11,6 +11,8 @@ GET /api/internal/users ··user_id··▶ accounts ──┬── holdings ─
                                           │     ├── exchanges ─────────▶ fx_rates
                                           │     └── equity_snapshots
                                         events (이벤트 계좌)
+
+GET /api/internal/users ··user_id··▶ watchlists ──▶ stocks   (관심 종목 — 계좌와 무관, 사용자 단위)
 ```
 
 ## 통화 — 시장 통화로 거래, 평가는 KRW
@@ -59,6 +61,7 @@ CREATE TABLE stocks (
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 -- 구분별 목록: GET /api/stocks/domestic?group=kospi|kosdaq|etf (KOSPI·KOSDAQ은 kind='stock', ETF는 kind='etf'), /overseas?group=stock|etf
+-- 정렬은 사용자 거래량(trades.quantity 전체 기간 합) 많은 순 → display_order. offset·limit(기본 50)으로 끊고 has_more를 준다
 CREATE INDEX idx_stocks_group ON stocks (currency, kind, market, display_order, symbol) WHERE is_active;
 ```
 
@@ -245,6 +248,21 @@ CREATE TABLE equity_snapshots (
 | 이벤트 | 그 이벤트 계좌 | `initial_cash` (이벤트 시작 자금) | `V / initial_cash − 1`, 종료 후에는 종료일까지의 마지막 스냅샷으로 고정 |
 
 실시간 리더보드는 매 수집 직후 계산해 **Redis 정렬 집합**에 넣고 조회는 Redis에서 읽는다. 월간·연간·이벤트는 요청 시 SQL로 계산한다.
+
+## 5. 관심 종목
+
+### watchlists
+
+사용자별 관심 종목. 계좌(기본·이벤트)와 무관하게 사용자 단위로 둔다. 종목 목록 화면의 정사각형 토글이 `PUT`·`DELETE /api/watchlist/{symbol}`로 넣고 빼며, `GET /api/watchlist`가 추가한 순서대로 종목 코드를 준다. 탈퇴 사용자는 계좌와 함께 `purge_deleted_users`가 지운다. 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
+
+```sql
+CREATE TABLE watchlists (
+    user_id    BIGINT      NOT NULL,                                   -- predict-market users.id (FK 없음)
+    stock_id   BIGINT      NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, stock_id)
+);
+```
 
 ## Redis (테이블 없음)
 

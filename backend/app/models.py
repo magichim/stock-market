@@ -192,3 +192,12 @@ class EquitySnapshot(Base):
     snapshot_date: Mapped[date] = mapped_column(Date, primary_key=True)  # KST 거래일
     total_value: Mapped[Decimal] = mapped_column(Numeric(18, 2))  # KRW 환산
 
+
+class Watchlist(Base):
+    """사용자별 관심 종목 — 계좌(기본·이벤트)와 무관하게 사용자 단위. user_id는 predict-market users.id (FK 없음)."""
+
+    __tablename__ = "watchlists"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = _now()

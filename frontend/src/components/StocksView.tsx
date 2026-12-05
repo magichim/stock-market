@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react'
-import { fetchStocks, placeTrade, type MarketSession, type Stock, type StockHit } from '../api'
+import { fetchStocks, fetchWatchlist, setWatched, type Stock, type StockHit } from '../api'
 import { money, pct, trendClass } from '../format'
 import { StockLogo } from './StockLogo'
 
-// 매수·매도 일시 중단 — true로 바꾸면 다시 주문할 수 있다 (화면만 막는다. API는 그대로)
-const TRADING_ENABLED = false
-
-const SESSION_TEXT = {
-  regular: '장 운영 중 · 주문은 최신가로 즉시 체결됩니다',
-  nxt: 'NXT 거래 시간 · NXT에서 거래되는 종목만 주문할 수 있습니다',
-  closed: '장 마감 · 평일 08:00–20:00에 거래할 수 있습니다 (NXT 미거래 종목은 09:00–15:30)',
-}
+// 한 번에 늘리는 종목 수 — '더보기'마다 PAGE개씩
+const PAGE = 50
 
 // 종목 구분 — 서버가 구분별로 나눠 준다 (?group=). 국내는 시장(KOSPI·KOSDAQ)·ETF, 해외는 단일·ETF
 const GROUPS = {
@@ -26,45 +20,82 @@ const GROUPS = {
 }
 const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW' ? s.market.toLowerCase() : 'stock')
 
-// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록을 구분별로 + 시장가 매수·매도. 가격은 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
+// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 — 구분별, 사용자 거래량 많은 순으로 PAGE개씩.
+// 불러온 범위 전체를 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
+// 로그인하면 줄마다 관심 종목 토글(정사각형)을 보여준다
 export function StocksView({
   domestic,
   loggedIn,
-  event,
   focus,
 }: {
   domestic: boolean
   loggedIn: boolean
-  event?: string
   focus?: StockHit | null
 }) {
   const groups = domestic ? GROUPS.domestic : GROUPS.overseas
   const [group, setGroup] = useState(() => (focus ? groupOf(focus) : groups[0].key))
-  // 불러온 목록 — 어느 구분의 것인지 함께 둔다. 지금 구분과 다르면(바꾼 직후) 아무것도 그리지 않는다
-  const [list, setList] = useState<{ group: string; stocks: Stock[] } | null>(null)
-  const stocks = list?.group === group ? list.stocks : null
-  const [session, setSession] = useState<MarketSession>(null)
-  const [quantities, setQuantities] = useState<Record<string, number>>({})
+  // 보여줄 개수 — 구분을 바꾸면 PAGE로 돌아간다
+  const [limit, setLimit] = useState(PAGE)
+  const selectGroup = (g: string) => {
+    setGroup(g)
+    setLimit(PAGE)
+  }
+  // 불러온 목록 — 어느 구분·개수의 것인지 함께 둔다. 구분이 다르면(바꾼 직후) 아무것도 그리지 않는다
+  const [list, setList] = useState<{ group: string; limit: number; hasMore: boolean; stocks: Stock[] } | null>(null)
+  const current = list?.group === group ? list : null
+  const loadingMore = !!current && current.limit !== limit
   const [message, setMessage] = useState('')
+  // 관심 종목 코드 — 불러오기 전(또는 비로그인)에는 null이라 토글을 그리지 않는다
+  const [watched, setWatchedSet] = useState<Set<string> | null>(null)
+  // 요청 중인 토글 — 끝날 때까지 막는다
+  const [toggling, setToggling] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setWatchedSet(null)
+      return
+    }
+    fetchWatchlist().then((symbols) => setWatchedSet(new Set(symbols)), () => setWatchedSet(null))
+  }, [loggedIn])
+
+  // 누르면 바로 바꿔 보여주고, 실패하면 되돌린다
+  const toggleWatch = async (symbol: string) => {
+    const on = !watched?.has(symbol)
+    const flip = (add: boolean) =>
+      setWatchedSet((cur) => {
+        const next = new Set(cur)
+        if (add) next.add(symbol)
+        else next.delete(symbol)
+        return next
+      })
+    flip(on)
+    setToggling((cur) => new Set(cur).add(symbol))
+    try {
+      await setWatched(symbol, on)
+    } catch (err) {
+      flip(!on)
+      setMessage(err instanceof Error ? err.message : '관심 종목을 바꾸지 못했습니다.')
+    } finally {
+      setToggling((cur) => {
+        const next = new Set(cur)
+        next.delete(symbol)
+        return next
+      })
+    }
+  }
   // 검색으로 종목을 고르면 그 종목의 구분으로 바꾼다 — 렌더 중에 바꿔 이전 구분을 다시 부르지 않는다
   const [prevFocus, setPrevFocus] = useState(focus)
   if (focus !== prevFocus) {
     setPrevFocus(focus)
-    if (focus) setGroup(groupOf(focus))
+    if (focus) selectGroup(groupOf(focus))
   }
-  // 진행 중인 주문 — 끝날 때까지 모든 주문 버튼을 막고, 누른 버튼은 '매수 중'처럼 표시한다
-  const [pending, setPending] = useState<{ symbol: string; side: 'buy' | 'sell' } | null>(null)
 
-  // 지금 구분만 불러온다. 구분을 바꾸면 늦게 온 이전 구분 응답은 버린다
+  // 지금 구분의 앞 limit개를 불러온다. 구분·개수가 바뀌면 늦게 온 이전 응답은 버린다
   useEffect(() => {
     let alive = true
     const load = () =>
-      fetchStocks(domestic, group).then(
-        (data) => {
-          if (!alive) return
-          setList({ group, stocks: data.stocks })
-          setSession(data.session)
-        },
+      fetchStocks(domestic, group, limit).then(
+        (data) => alive && setList({ group, limit, hasMore: data.has_more, stocks: data.stocks }),
         (err) => alive && setMessage(err instanceof Error ? err.message : '종목을 불러오지 못했습니다.'),
       )
     load()
@@ -73,11 +104,17 @@ export function StocksView({
       alive = false
       clearInterval(timer)
     }
-  }, [domestic, group])
+  }, [domestic, group, limit])
 
-  // 검색에서 고른 종목으로 한 번 스크롤 — 그 종목이 목록에 들어온 뒤에
+  // 검색에서 고른 종목으로 한 번 스크롤 — 아직 불러온 범위 밖이면 찾을 때까지 PAGE개씩 늘린다
   const [scrolled, setScrolled] = useState<typeof focus>(null)
-  const target = focus && focus !== scrolled && stocks?.some((s) => s.symbol === focus.symbol) ? focus : null
+  const pending = focus && focus !== scrolled && current && !loadingMore ? focus : null
+  const found = !!pending && current!.stocks.some((s) => s.symbol === pending.symbol)
+  const needMore = !!pending && !found && current!.hasMore
+  useEffect(() => {
+    if (needMore) setLimit((n) => n + PAGE)
+  }, [needMore])
+  const target = found ? pending : null
   const [focused, setFocused] = useState<string | null>(null)
   useEffect(() => {
     if (!target) return
@@ -91,26 +128,24 @@ export function StocksView({
     return () => clearTimeout(timer)
   }, [focused])
 
-  const trade = async (symbol: string, side: 'buy' | 'sell') => {
-    const quantity = quantities[symbol] || 1
-    setPending({ symbol, side })
-    try {
-      const t = await placeTrade({ symbol, side, quantity, event })
-      setMessage(`${t.name} ${t.quantity}주 ${side === 'buy' ? '매수' : '매도'} 체결 · ${money(t.price, t.currency)}`)
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : '주문에 실패했습니다.')
-    } finally {
-      setPending(null)
-    }
-  }
-  const sideLabel = (symbol: string, side: 'buy' | 'sell') =>
-    `${side === 'buy' ? '매수' : '매도'}${pending?.symbol === symbol && pending.side === side ? ' 중' : ''}`
-
   // 종목 한 줄
   const stockRow = (s: Stock) => {
     const change = s.price && s.close_price ? s.price / s.close_price - 1 : null
     return (
       <li key={s.symbol} id={`stock-${s.symbol}`} className={s.symbol === focused ? 'stock focused' : 'stock'}>
+        {watched && (
+          <button
+            className={watched.has(s.symbol) ? 'watch-toggle active' : 'watch-toggle'}
+            aria-pressed={watched.has(s.symbol)}
+            aria-label={`${s.name} 관심 종목 ${watched.has(s.symbol) ? '해제' : '추가'}`}
+            disabled={toggling.has(s.symbol)}
+            onClick={() => toggleWatch(s.symbol)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z" />
+            </svg>
+          </button>
+        )}
         <StockLogo symbol={s.symbol} name={s.name} size={40} />
         <div className="stock-info">
           <strong>{s.name}</strong>
@@ -126,39 +161,31 @@ export function StocksView({
           {s.price === null ? '—' : money(s.price, s.currency)}
           <div className={change === null ? 'dim' : trendClass(change)}>{change === null ? '—' : pct(change)}</div>
         </div>
-        {loggedIn && (
-          <div className="order">
-            <input
-              disabled={!TRADING_ENABLED}
-              type="number"
-              min={1}
-              value={quantities[s.symbol] ?? 1}
-              onChange={(e) => setQuantities({ ...quantities, [s.symbol]: Number(e.target.value) })}
-            />
-            <button className="btn btn-primary" disabled={!TRADING_ENABLED || !s.tradable || !!pending} onClick={() => trade(s.symbol, 'buy')}>
-              {sideLabel(s.symbol, 'buy')}
-            </button>
-            <button className="btn btn-outline" disabled={!TRADING_ENABLED || !s.tradable || !!pending} onClick={() => trade(s.symbol, 'sell')}>
-              {sideLabel(s.symbol, 'sell')}
-            </button>
-          </div>
-        )}
       </li>
     )
   }
 
   return (
     <section className="panel">
-      <p className="dim">{TRADING_ENABLED ? SESSION_TEXT[session ?? 'closed'] : '매수·매도는 잠시 중단되었습니다'}</p>
       {message && <p className="notice">{message}</p>}
       <div className="kind-filter">
         {groups.map((g) => (
-          <button key={g.key} className={g.key === group ? 'active' : ''} onClick={() => setGroup(g.key)}>
+          <button key={g.key} className={g.key === group ? 'active' : ''} onClick={() => selectGroup(g.key)}>
             {g.label}
           </button>
         ))}
       </div>
-      {stocks && (stocks.length === 0 ? <p className="dim">종목이 없습니다.</p> : <ul className="stocks">{stocks.map(stockRow)}</ul>)}
+      {current &&
+        (current.stocks.length === 0 ? (
+          <p className="dim">종목이 없습니다.</p>
+        ) : (
+          <ul className="stocks">{current.stocks.map(stockRow)}</ul>
+        ))}
+      {current?.hasMore && (
+        <button className="btn btn-outline more" disabled={loadingMore} onClick={() => setLimit((n) => n + PAGE)}>
+          {loadingMore ? '불러오는 중' : '더보기'}
+        </button>
+      )}
     </section>
   )
 }

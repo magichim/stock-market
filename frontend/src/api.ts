@@ -136,13 +136,20 @@ export const searchStocks = async (q: string, signal?: AbortSignal) =>
   json<StockHit[]>(await send(`/api/stocks/search?q=${encodeURIComponent(q)}`, { signal }))
 
 // 종목 목록 — group: 국내 kospi·kosdaq·etf, 해외 stock·etf
-export const fetchStocks = async (domestic: boolean, group: string) =>
-  json<{ session: MarketSession; stocks: Stock[] }>(
-    await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}?group=${group}`),
+// 사용자 거래량 많은 순으로 앞에서 limit개. has_more — 더 있는지
+export const fetchStocks = async (domestic: boolean, group: string, limit: number) =>
+  json<{ session: MarketSession; has_more: boolean; stocks: Stock[] }>(
+    await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}?group=${group}&limit=${limit}`),
   )
 // 주요 지수·환율 — 실패한 항목은 price·prev_close가 null
 export type MarketIndex = { name: string; price: number | null; prev_close: number | null }
 export const fetchIndices = async () => json<MarketIndex[]>(await send('/api/indices'))
+// 관심 종목 — 로그인 사용자 본인 것. 목록은 종목 코드
+export const fetchWatchlist = async () => json<string[]>(await send('/api/watchlist'))
+export const setWatched = async (symbol: string, watched: boolean) =>
+  json<{ symbol: string; watched: boolean }>(
+    await send(`/api/watchlist/${encodeURIComponent(symbol)}`, { method: watched ? 'PUT' : 'DELETE' }),
+  )
 export const fetchEvents = async () => json<StockEvent[]>(await send('/api/events'))
 export const fetchAccount = async (event?: string) => json<Account>(await send(`/api/account${eventQuery(event)}`))
 export const fetchTrades = async (event?: string) => json<Trade[]>(await send(`/api/account/trades${eventQuery(event)}`))

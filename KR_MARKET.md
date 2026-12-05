@@ -114,7 +114,7 @@ KIS에는 "지금 장이 열려 있는가"를 답하는 조회 API가 없어서 
 ### 화면
 
 - `GET /api/stocks/domestic`(KRW)·`/api/stocks/overseas`(그 외 통화)가 국내 장 구간 `session`(`regular` | `nxt` | `null`)과 종목별 `tradable`을 내려준다.
-- `StocksView`는 `tradable`로 주문 버튼을 막고 `session`으로 안내 문구를 고른다. 현재는 `TRADING_ENABLED = false`로 화면의 주문이 모두 막혀 있다.
+- 종목 목록 화면(`StocksView`)에는 주문 버튼이 없다 — `session`·`tradable`은 응답에 남아 있지만 화면에서 쓰지 않는다. 주문 API(`POST /api/trades`)는 그대로 거래 가능 여부를 검사한다.
 
 ## 국내 장 규칙을 따르지 않는 것
 

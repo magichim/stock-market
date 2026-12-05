@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
-from .models import Account
+from .models import Account, Watchlist
 
 log = logging.getLogger(__name__)
 
@@ -34,11 +34,11 @@ async def fetch_users(ids: list[int]) -> dict[int, dict]:
 
 
 async def purge_deleted_users(session: AsyncSession) -> None:
-    """predict-market에서 삭제된(탈퇴·게스트 병합) 사용자의 계좌를 지운다 — 보유·거래·스냅샷은 CASCADE.
+    """predict-market에서 삭제된(탈퇴·게스트 병합) 사용자의 계좌·관심 종목을 지운다 — 보유·거래·스냅샷은 CASCADE.
 
     API 설정이 잘못돼(다른 서버 등) 전원이 없어 보이면 모두 지워지므로, 절반 넘게 없으면 지우지 않고 경고만 남긴다.
     """
-    ids = list(await session.scalars(select(Account.user_id).distinct()))
+    ids = list(await session.scalars(select(Account.user_id).union(select(Watchlist.user_id))))
     existing = await fetch_users(ids)
     missing = [i for i in ids if i not in existing]
     if len(missing) > 5 and len(missing) * 2 > len(ids):
@@ -46,5 +46,6 @@ async def purge_deleted_users(session: AsyncSession) -> None:
         return
     if missing:
         await session.execute(delete(Account).where(Account.user_id.in_(missing)))
+        await session.execute(delete(Watchlist).where(Watchlist.user_id.in_(missing)))
         await session.commit()
-        log.info("purged accounts of %d deleted users", len(missing))
+        log.info("purged accounts and watchlists of %d deleted users", len(missing))

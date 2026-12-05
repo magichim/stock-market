@@ -76,7 +76,7 @@ export function App() {
         )}
 
         {tab === 'home' && <HomeView />}
-        {tab === 'domestic' && <StocksView domestic loggedIn={!!user} event={event || undefined} focus={focus} />}
+        {tab === 'domestic' && <StocksView domestic loggedIn={!!user} focus={focus} />}
         {/* 해외주식은 준비 중 — 다시 열 때는 <StocksView domestic={false} … />로 바꾼다 */}
         {tab === 'overseas' && (
           <section className="panel">

@@ -6,29 +6,41 @@ from sqlalchemy import func, or_, select
 
 from ..db import SessionLocal
 from ..market import is_tradable, kr_session, now_kst
-from ..models import PriceTick, Stock, StockClose
+from ..models import PriceTick, Stock, StockClose, Trade
 
 router = APIRouter(prefix="/api/stocks")
 
+# 목록 페이지 — 화면은 50개씩 '더보기'로 늘린다
+Offset = Query(0, ge=0)
+Limit = Query(50, ge=1, le=500)
+
 
 @router.get("/domestic")
-async def domestic_stocks(group: Literal["kospi", "kosdaq", "etf"] | None = None) -> dict:
+async def domestic_stocks(
+    group: Literal["kospi", "kosdaq", "etf"] | None = None, offset: int = Offset, limit: int = Limit
+) -> dict:
     """국내 종목(KRW) 목록. group — kospi·kosdaq은 그 시장의 개별 종목(ETF 제외), etf는 ETF. 없으면 전부."""
     if group == "etf":
-        return await list_stocks(Stock.currency == "KRW", Stock.kind == "etf")
-    if group:
-        return await list_stocks(Stock.currency == "KRW", Stock.kind == "stock", Stock.market == group.upper())
-    return await list_stocks(Stock.currency == "KRW")
+        filters = [Stock.currency == "KRW", Stock.kind == "etf"]
+    elif group:
+        filters = [Stock.currency == "KRW", Stock.kind == "stock", Stock.market == group.upper()]
+    else:
+        filters = [Stock.currency == "KRW"]
+    return await list_stocks(filters, offset, limit)
 
 
 @router.get("/overseas")
-async def overseas_stocks(group: Literal["stock", "etf"] | None = None) -> dict:
+async def overseas_stocks(
+    group: Literal["stock", "etf"] | None = None, offset: int = Offset, limit: int = Limit
+) -> dict:
     """해외 종목(KRW 외 통화) 목록. group — stock(개별 종목) | etf. 없으면 전부."""
-    return await list_stocks(Stock.currency != "KRW", *([Stock.kind == group] if group else []))
+    return await list_stocks([Stock.currency != "KRW", *([Stock.kind == group] if group else [])], offset, limit)
 
 
-async def list_stocks(*filters) -> dict:
+async def list_stocks(filters: list, offset: int, limit: int) -> dict:
+    """서비스 사용자 거래량(전체 기간 체결 수량 합) 많은 순, 같으면 표시 순서. has_more — 다음 페이지가 있는지."""
     async with SessionLocal() as session:
+        volume = select(Trade.stock_id, func.sum(Trade.quantity).label("volume")).group_by(Trade.stock_id).subquery()
         # 등락률 기준 — 최신가가 찍힌 날(KST)보다 앞선 마지막 종가. 그날 15:30:00에 기록되는 당일 종가는 애프터마켓에도 쓰지 않는다
         close_price = (
             select(StockClose.price)
@@ -42,13 +54,19 @@ async def list_stocks(*filters) -> dict:
         )
         rows = (
             await session.execute(
-                select(Stock, close_price).where(Stock.is_active, *filters).order_by(Stock.display_order, Stock.symbol)
+                select(Stock, close_price)
+                .outerjoin(volume, volume.c.stock_id == Stock.id)
+                .where(Stock.is_active, *filters)
+                .order_by(func.coalesce(volume.c.volume, 0).desc(), Stock.display_order, Stock.symbol)
+                .offset(offset)
+                .limit(limit + 1)
             )
         ).all()
         now = now_kst()
         kr = await kr_session(now)
         return {
             "session": kr,  # 국내 장 구간 — regular | nxt | null(닫힘)
+            "has_more": len(rows) > limit,
             "stocks": [
                 {
                     "symbol": s.symbol,
@@ -61,7 +79,7 @@ async def list_stocks(*filters) -> dict:
                     "price_at": s.last_price_at,
                     "tradable": is_tradable(s, now, kr),  # 지금 주문할 수 있는지
                 }
-                for s, close in rows
+                for s, close in rows[:limit]
             ],
         }
 

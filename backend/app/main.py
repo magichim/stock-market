@@ -18,6 +18,7 @@ from .routers.indices import router as indices_router
 from .routers.leaderboard import router as leaderboard_router
 from .routers.stocks import router as stocks_router
 from .routers.trading import router as trading_router
+from .routers.watchlist import router as watchlist_router
 from .seed import seed_stocks
 from .users import client as users_client
 from .users import fetch_users
@@ -83,6 +84,7 @@ app.include_router(indices_router)
 app.include_router(stocks_router)
 app.include_router(trading_router)
 app.include_router(leaderboard_router)
+app.include_router(watchlist_router)
 
 
 # --- 프로덕션 SPA 서빙 — nginx가 모든 요청을 이 앱으로 넘기고, frontend/dist가 있으면 정적 파일도 여기서 응답한다.

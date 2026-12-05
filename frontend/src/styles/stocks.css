@@ -1,4 +1,4 @@
-/* 종목 목록·주문 (StocksView) */
+/* 종목 목록 (StocksView) */
 .stocks {
   margin: 0;
   padding: 0;
@@ -17,6 +17,40 @@
 .stock-info {
   flex: 1;
   min-width: 0;
+}
+
+/* 관심 종목 토글 — 모서리가 둥근 별. 켜짐 검정(--main) 채움, 꺼짐 흰 속 + 회색(--text-dim) 테두리 */
+.watch-toggle {
+  flex: none;
+  display: flex;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.watch-toggle svg {
+  width: 100%;
+  height: 100%;
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.watch-toggle.active {
+  color: var(--main);
+}
+
+.watch-toggle.active svg {
+  fill: currentColor;
+}
+
+.watch-toggle:disabled {
+  cursor: default;
 }
 
 /* 종목 구분 필터 (KOSPI·KOSDAQ·단일·ETF) — 목록 위 작은 칩 */
@@ -51,18 +85,10 @@
   font-size: 15px;
 }
 
-.stocks .order {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-}
-
-.stocks .order input {
-  width: 64px;
-  padding: 7px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+/* 목록 아래 '더보기' — 패널 폭 전체 */
+.more {
+  width: 100%;
+  padding: 10px;
 }
 
 /* 검색으로 이동한 종목 — 잠시 강조 (StocksView) */
@@ -76,16 +102,5 @@
   }
   to {
     background: transparent;
-  }
-}
-
-@media (max-width: 640px) {
-  .stock {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  .stocks .order {
-    flex-basis: 100%;
   }
 }
