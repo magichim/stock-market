@@ -76,7 +76,8 @@ export function App() {
         )}
 
         {tab === 'home' && <HomeView />}
-        {tab === 'domestic' && <StocksView domestic loggedIn={!!user} focus={focus} />}
+        {/* 로그인 확인이 끝난 뒤 그린다 — 확인 중에 비로그인 모양으로 그렸다가 별이 생기며 밀리지 않게 */}
+        {tab === 'domestic' && !loading && <StocksView domestic loggedIn={!!user} focus={focus} />}
         {/* 해외주식은 준비 중 — 다시 열 때는 <StocksView domestic={false} … />로 바꾼다 */}
         {tab === 'overseas' && (
           <section className="panel">
