@@ -6,5 +6,7 @@
 @import './styles/search.css';
 @import './styles/home.css';
 @import './styles/stocks.css';
+@import './styles/stock-detail.css';
+@import './styles/chart.css';
 @import './styles/account.css';
 @import './styles/leaderboard.css';

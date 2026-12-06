@@ -125,6 +125,7 @@
     display: none;
   }
 
+  /* 위치·높이는 StockSearch가 visualViewport(키보드 위 보이는 영역)에 맞춰 덮어쓴다 */
   .search.full {
     position: fixed;
     inset: 0;

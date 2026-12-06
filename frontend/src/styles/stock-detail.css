@@ -1,0 +1,47 @@
+/* 종목 상세 (StockDetailView) — PC는 왼쪽 1/3 요약 + 오른쪽 2/3(비움), 모바일은 요약이 위 */
+.stock-detail {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.stock-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stock-summary-head h2 {
+  font-size: 17px;
+}
+
+/* 관심 종목 토글 — 이름 줄 오른쪽 끝. 늦게 나타나도 다른 요소가 밀리지 않는다 */
+.stock-summary-head .watch-toggle {
+  margin-left: auto;
+}
+
+.stock-summary-price {
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-summary-change {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .stock-detail {
+    grid-template-columns: 1fr;
+  }
+
+  .stock-summary-price {
+    font-size: 24px;
+  }
+}

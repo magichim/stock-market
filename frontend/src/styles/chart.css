@@ -1,0 +1,118 @@
+/* 가격 차트 — PriceChart.tsx (predict-market DailyChart와 같은 모양) */
+.price-chart {
+  width: 100%;
+  height: 320px;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 범례 + 제목 행 — 차트 위 HTML */
+.chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+}
+
+h3.chart-title {
+  margin: 0;
+  margin-left: auto; /* 범례가 없어도 오른쪽 끝 유지 */
+  white-space: nowrap;
+  /* 디바이스 폭에 따라 12px(≈360px)~15px(≈768px 이상) 사이로 조절 */
+  font-size: clamp(12px, 0.74vw + 9.4px, 15px);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text);
+  font-size: clamp(12px, 0.74vw + 9.4px, 15px); /* 제목과 같은 크기 */
+  line-height: 20px;
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chart-body {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 클릭/탭 시 차트가 선택된 것처럼 보이는 포커스 아웃라인 제거 */
+.price-chart *:focus,
+.price-chart svg,
+.price-chart .recharts-wrapper,
+.price-chart .recharts-surface {
+  outline: none !important;
+}
+
+/* 차트 끝(최신 가격) 포인트 — 작은 원이 물결처럼 커지며 옅어지다 사라지면 다시 시작 */
+.chart-live-dot-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chart-live-ripple 2s ease-out infinite;
+}
+
+@keyframes chart-live-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    transform: scale(3.5);
+    opacity: 0;
+  }
+}
+
+/* 세로라인 상단에 고정되는 시간 라벨 — "MM/DD HH:mm". 폭은 PriceChart PILL_WIDTH와 같게 */
+.chart-time-pill {
+  width: 84px;
+  text-align: center;
+  padding: 2px 0;
+  border-radius: 6px;
+  background: #17212b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .chart-legend-dot {
+    width: 8px;
+    height: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .price-chart {
+    height: 240px;
+  }
+
+  /* 차트 안 가격 라벨 숨김 — 좁은 폭에서 선을 가린다. 점만 남긴다 */
+  .chart-active-label {
+    display: none;
+  }
+}

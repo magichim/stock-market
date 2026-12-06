@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { fetchStocks, fetchWatchlist, setWatched, type Stock, type StockHit } from '../api'
+import { fetchStocks, fetchWatchlist, setWatched, type Stock } from '../api'
 import { money, pct, trendClass } from '../format'
 import { StockLogo } from './StockLogo'
+import { WatchToggle } from './WatchToggle'
 
 // 한 번에 늘리는 종목 수 — '더보기'마다 PAGE개씩
 const PAGE = 50
@@ -18,7 +19,6 @@ const GROUPS = {
     { key: 'etf', label: 'ETF' },
   ],
 }
-const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW' ? s.market.toLowerCase() : 'stock')
 
 // 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 — 구분별, 등록된 순으로 PAGE개씩.
 // 불러온 범위 전체를 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
@@ -26,14 +26,14 @@ const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW
 export function StocksView({
   domestic,
   loggedIn,
-  focus,
+  onOpen,
 }: {
   domestic: boolean
   loggedIn: boolean
-  focus?: StockHit | null
+  onOpen: (symbol: string) => void // 종목 상세로 이동
 }) {
   const groups = domestic ? GROUPS.domestic : GROUPS.overseas
-  const [group, setGroup] = useState(() => (focus ? groupOf(focus) : groups[0].key))
+  const [group, setGroup] = useState(groups[0].key)
   // 보여줄 개수 — 구분을 바꾸면 PAGE로 돌아간다
   const [limit, setLimit] = useState(PAGE)
   const selectGroup = (g: string) => {
@@ -85,13 +85,6 @@ export function StocksView({
       })
     }
   }
-  // 검색으로 종목을 고르면 그 종목의 구분으로 바꾼다 — 렌더 중에 바꿔 이전 구분을 다시 부르지 않는다
-  const [prevFocus, setPrevFocus] = useState(focus)
-  if (focus !== prevFocus) {
-    setPrevFocus(focus)
-    if (focus) selectGroup(groupOf(focus))
-  }
-
   // 지금 구분의 앞 limit개를 불러온다. 구분·개수가 바뀌면 늦게 온 이전 응답은 버린다
   useEffect(() => {
     let alive = true
@@ -108,63 +101,38 @@ export function StocksView({
     }
   }, [domestic, group, limit])
 
-  // 검색에서 고른 종목으로 한 번 스크롤 — 아직 불러온 범위 밖이면 찾을 때까지 PAGE개씩 늘린다
-  const [scrolled, setScrolled] = useState<typeof focus>(null)
-  const pending = focus && focus !== scrolled && current && !loadingMore ? focus : null
-  const found = !!pending && current!.stocks.some((s) => s.symbol === pending.symbol)
-  const needMore = !!pending && !found && current!.hasMore
-  useEffect(() => {
-    if (needMore) setLimit((n) => n + PAGE)
-  }, [needMore])
-  const target = found ? pending : null
-  const [focused, setFocused] = useState<string | null>(null)
-  useEffect(() => {
-    if (!target) return
-    setScrolled(target)
-    document.getElementById(`stock-${target.symbol}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    setFocused(target.symbol)
-  }, [target])
-  useEffect(() => {
-    if (!focused) return
-    const timer = setTimeout(() => setFocused(null), 1600)
-    return () => clearTimeout(timer)
-  }, [focused])
-
   // 종목 한 줄
   const stockRow = (s: Stock) => {
     const change = s.price && s.close_price ? s.price / s.close_price - 1 : null
     return (
-      <li key={s.symbol} id={`stock-${s.symbol}`} className={s.symbol === focused ? 'stock focused' : 'stock'}>
+      <li key={s.symbol} className="stock">
         {watched && (
-          <button
-            className={watched.has(s.symbol) ? 'watch-toggle active' : 'watch-toggle'}
-            aria-pressed={watched.has(s.symbol)}
-            aria-label={`${s.name} 관심 종목 ${watched.has(s.symbol) ? '해제' : '추가'}`}
+          <WatchToggle
+            name={s.name}
+            watched={watched.has(s.symbol)}
             disabled={toggling.has(s.symbol)}
             onClick={() => toggleWatch(s.symbol)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z" />
-            </svg>
-          </button>
+          />
         )}
-        <StockLogo symbol={s.symbol} name={s.name} size={40} />
-        <div className="stock-info">
-          <strong>{s.name}</strong>
-          <div className="dim">
-            {s.symbol} · {s.market}
+        <button className="stock-open" onClick={() => onOpen(s.symbol)}>
+          <StockLogo symbol={s.symbol} name={s.name} size={40} />
+          <div className="stock-info">
+            <strong>{s.name}</strong>
+            <div className="dim">
+              {s.symbol} · {s.market}
+            </div>
           </div>
-        </div>
-        <div className="stock-quote">
-          <div className="stock-close num">
-            {s.close_price === null ? '—' : money(s.close_price, s.currency)}
-            <div className="dim">전일 종가</div>
+          <div className="stock-quote">
+            <div className="stock-close num">
+              {s.close_price === null ? '—' : money(s.close_price, s.currency)}
+              <div className="dim">전일 종가</div>
+            </div>
+            <div className="stock-price num">
+              {s.price === null ? '—' : money(s.price, s.currency)}
+              <div className={change === null ? 'dim' : trendClass(change)}>{change === null ? '—' : pct(change)}</div>
+            </div>
           </div>
-          <div className="stock-price num">
-            {s.price === null ? '—' : money(s.price, s.currency)}
-            <div className={change === null ? 'dim' : trendClass(change)}>{change === null ? '—' : pct(change)}</div>
-          </div>
-        </div>
+        </button>
       </li>
     )
   }

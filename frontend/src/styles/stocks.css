@@ -92,20 +92,6 @@
   padding: 10px;
 }
 
-/* 검색으로 이동한 종목 — 잠시 강조 (StocksView) */
-.stock.focused {
-  animation: stock-focus 1.6s ease-out;
-}
-
-@keyframes stock-focus {
-  from {
-    background: var(--main-bg);
-  }
-  to {
-    background: transparent;
-  }
-}
-
 /* 모바일 — 줄 높이·간격을 줄이고 전일 종가는 숨긴다 (현재가·등락률만). 태블릿은 PC와 같다 */
 @media (max-width: 768px) {
   .stock {
@@ -115,5 +101,25 @@
 
   .stock-close {
     display: none;
+  }
+}
+
+/* 종목 줄의 상세 열기 — 별(관심 종목)을 뺀 나머지 전체. 버튼 기본 모양을 지운다 */
+.stock-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .stock-open {
+    gap: 10px;
   }
 }

@@ -49,7 +49,7 @@ export function Header({
         key={t.key}
         className={t.key === tab ? 'active' : ''}
         onClick={() => {
-          if (t.key !== tab) go(t.key)
+          go(t.key) // 같은 탭이어도 부른다 — 종목 상세(국내 탭이 켜져 있음)에서 목록으로 돌아간다
           setMenuOpen(false)
         }}
       >

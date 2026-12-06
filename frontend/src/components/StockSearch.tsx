@@ -50,14 +50,36 @@ export function StockSearch({ onSelect }: { onSelect: (hit: StockHit) => void })
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
 
-  // 전체 화면 검색 중에는 뒤 페이지가 스크롤되지 않게 한다 — 페이지 스크롤은 html이 가진다
-  // (html에 overflow-x가 있어 body의 overflow는 화면 스크롤에 넘어가지 않는다)
+  // 전체 화면 검색 중에는 뒤 페이지를 고정한다 — body를 지금 스크롤 위치 그대로 fixed로 묶어
+  // iOS Safari가 키보드를 올리며 페이지를 스크롤할 여지를 없앤다. 닫으면 원래 위치로 돌아간다
   useEffect(() => {
     if (!full) return
-    const root = document.documentElement
-    root.style.overflow = 'hidden'
+    const y = window.scrollY
+    const body = document.body.style
+    Object.assign(body, { position: 'fixed', top: `-${y}px`, left: '0', right: '0' })
     return () => {
-      root.style.overflow = ''
+      Object.assign(body, { position: '', top: '', left: '', right: '' })
+      window.scrollTo({ top: y, behavior: 'instant' })
+    }
+  }, [full])
+
+  // 검색 화면을 보이는 영역(키보드 위)에 맞춘다 — 키보드가 올라와도 목록 끝까지 스크롤할 수 있게
+  useEffect(() => {
+    const vv = window.visualViewport
+    const box = boxRef.current
+    if (!full || !vv || !box) return
+    const fit = () => {
+      box.style.top = `${vv.offsetTop}px`
+      box.style.height = `${vv.height}px`
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+      box.style.top = ''
+      box.style.height = ''
     }
   }, [full])
 

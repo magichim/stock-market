@@ -152,6 +152,16 @@ export const fetchStocks = async (domestic: boolean, group: string, limit: numbe
   json<{ session: MarketSession; has_more: boolean; stocks: Stock[] }>(
     await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}?group=${group}&limit=${limit}`),
   )
+// 가격 틱 — t는 수집 시각(UTC ISO)
+export interface Tick {
+  t: string
+  price: number
+}
+// 차트용 가격 틱 — 틱이 있는 최근 days개 날짜(KST) 전체
+export const fetchTicks = async (symbol: string, days = 2) =>
+  json<Tick[]>(await send(`/api/stocks/${encodeURIComponent(symbol)}/ticks?days=${days}`))
+// 종목 상세 — 목록 한 줄과 같은 값. 없거나 꺼진 종목은 404
+export const fetchStock = async (symbol: string) => json<Stock>(await send(`/api/stocks/${encodeURIComponent(symbol)}`))
 // 주요 지수·환율 — 실패한 항목은 price·prev_close가 null
 export type MarketIndex = { name: string; price: number | null; prev_close: number | null }
 export const fetchIndices = async () => json<MarketIndex[]>(await send('/api/indices'))
