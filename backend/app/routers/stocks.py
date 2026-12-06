@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 
 from ..db import SessionLocal
 from ..market import is_tradable, kr_session, now_kst
-from ..models import PriceTick, Stock, StockClose, Trade
+from ..models import PriceTick, Stock, StockClose
 
 router = APIRouter(prefix="/api/stocks")
 
@@ -38,9 +38,8 @@ async def overseas_stocks(
 
 
 async def list_stocks(filters: list, offset: int, limit: int) -> dict:
-    """서비스 사용자 거래량(전체 기간 체결 수량 합) 많은 순, 같으면 표시 순서. has_more — 다음 페이지가 있는지."""
+    """등록된 순(시드 목록 순서 display_order, 같으면 종목코드). has_more — 다음 페이지가 있는지."""
     async with SessionLocal() as session:
-        volume = select(Trade.stock_id, func.sum(Trade.quantity).label("volume")).group_by(Trade.stock_id).subquery()
         # 등락률 기준 — 최신가가 찍힌 날(KST)보다 앞선 마지막 종가. 그날 15:30:00에 기록되는 당일 종가는 애프터마켓에도 쓰지 않는다
         close_price = (
             select(StockClose.price)
@@ -55,9 +54,8 @@ async def list_stocks(filters: list, offset: int, limit: int) -> dict:
         rows = (
             await session.execute(
                 select(Stock, close_price)
-                .outerjoin(volume, volume.c.stock_id == Stock.id)
                 .where(Stock.is_active, *filters)
-                .order_by(func.coalesce(volume.c.volume, 0).desc(), Stock.display_order, Stock.symbol)
+                .order_by(Stock.display_order, Stock.symbol)
                 .offset(offset)
                 .limit(limit + 1)
             )

@@ -147,7 +147,7 @@ export const searchStocks = async (q: string, signal?: AbortSignal) =>
   json<StockHit[]>(await send(`/api/stocks/search?q=${encodeURIComponent(q)}`, { signal }))
 
 // 종목 목록 — group: 국내 kospi·kosdaq·etf, 해외 stock·etf
-// 사용자 거래량 많은 순으로 앞에서 limit개. has_more — 더 있는지
+// 등록된 순으로 앞에서 limit개. has_more — 더 있는지
 export const fetchStocks = async (domestic: boolean, group: string, limit: number) =>
   json<{ session: MarketSession; has_more: boolean; stocks: Stock[] }>(
     await send(`/api/stocks/${domestic ? 'domestic' : 'overseas'}?group=${group}&limit=${limit}`),

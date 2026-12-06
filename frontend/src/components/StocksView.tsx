@@ -20,7 +20,7 @@ const GROUPS = {
 }
 const groupOf = (s: StockHit) => (s.kind === 'etf' ? 'etf' : s.currency === 'KRW' ? s.market.toLowerCase() : 'stock')
 
-// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 — 구분별, 사용자 거래량 많은 순으로 PAGE개씩.
+// 국내(/api/stocks/domestic) 또는 해외(/api/stocks/overseas) 종목 목록 — 구분별, 등록된 순으로 PAGE개씩.
 // 불러온 범위 전체를 30초마다 다시 읽는다 (서버 수집 주기 기본 1시간)
 // 로그인하면 줄마다 관심 종목 토글(별)을 보여준다
 export function StocksView({

@@ -61,7 +61,7 @@ CREATE TABLE stocks (
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 -- 구분별 목록: GET /api/stocks/domestic?group=kospi|kosdaq|etf (KOSPI·KOSDAQ은 kind='stock', ETF는 kind='etf'), /overseas?group=stock|etf
--- 정렬은 사용자 거래량(trades.quantity 전체 기간 합) 많은 순 → display_order. offset·limit(기본 50)으로 끊고 has_more를 준다
+-- 정렬은 등록된 순(display_order → symbol, 인덱스로 처리). offset·limit(기본 50)으로 끊고 has_more를 준다
 CREATE INDEX idx_stocks_group ON stocks (currency, kind, market, display_order, symbol) WHERE is_active;
 ```
 
