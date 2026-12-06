@@ -180,7 +180,7 @@ class Holding(Base):
 
 
 class Trade(Base):
-    """append-only 체결 내역 — 주문은 최신가로 즉시 전량 체결되므로 주문 = 체결."""
+    """append-only 체결 내역 — 주문은 확인한 실시간 가격으로 즉시 전량 체결되므로 주문 = 체결."""
 
     __tablename__ = "trades"
     __table_args__ = (

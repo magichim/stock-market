@@ -8,7 +8,7 @@ stock.agisaja.com — 로그인은 agisaja.com(predict-market)과 공유한다. 
 backend/app/
   main.py         앱·lifespan (stock 스키마 create_all, 종목 시드, 가격 수집기 시작), CSRF 검사
   prices.py       가격 수집기 — 장중 주기 수집(Redis 락으로 워커 하나만), 장 마감 후 탈퇴 정리·평가액 스냅샷, 가격 공급자
-  trading.py      계좌 조회·시장가 체결 (오더북 없음, 최신가로 즉시 전량 체결)
+  trading.py      계좌 조회·시장가 체결 (오더북 없음, 확인한 실시간 가격으로 즉시 전량 체결)
   leaderboard.py  수익률 순위 — 실시간(Redis ZSET) / 월간 / 연간 / 이벤트
   users.py        predict-market 프로필 조회(내부 API)·탈퇴 사용자 계좌 정리
   routers/        /api/indices(주요 지수 — Yahoo Finance), /api/stocks, /api/account, /api/trades, /api/events, /api/leaderboard, /api/watchlist

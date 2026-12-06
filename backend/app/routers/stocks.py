@@ -1,17 +1,24 @@
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 
+from ..auth import CurrentUser, require_user
 from ..db import SessionLocal
-from ..market import kr_market_status, kr_session, now_kst
+from ..market import is_tradable, kr_market_status, kr_session, now_kst
 from ..models import PriceTick, Stock
+from ..prices import provider
 from ..seed import MARKET_COUNTRY
 from ..stock_view import close_price, stock_json
+from ..trading import QUOTE_HOLD_SECONDS, QUOTE_ORDER_SECONDS, quote_key
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/stocks")
 
 # 목록 페이지 — 화면은 50개씩 '더보기'로 늘린다
@@ -21,6 +28,8 @@ Limit = Query(50, ge=1, le=500)
 HEARTBEAT_SECONDS = 20
 # 차트 틱 최대 개수 — 넘으면 처음·끝을 포함해 고른 간격으로 골라 낸다 (수집 주기를 줄이거나 days를 키워도 응답이 커지지 않게)
 MAX_TICKS = 500
+# 주문 확인용 실시간 가격 — 같은 종목은 이 시간 동안 받은 값을 함께 써서 동시에 누른 사람이 많아도 KIS를 한 번만 부른다
+QUOTE_CACHE_SECONDS = 2
 
 
 @router.get("/domestic")
@@ -169,6 +178,40 @@ async def stream(symbol: str, request: Request) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},  # nginx가 버퍼링하지 않고 바로 흘려보낸다
     )
+
+
+@router.get("/{symbol}/quote")
+async def quote(symbol: str, request: Request, user: CurrentUser = Depends(require_user)) -> dict:
+    """주문 확인용 실시간 가격 — 매수·매도를 누른 순간 KIS(게이트웨이)에서 받는다. 화면 가격은 수집 회차 값이라 이 값과 다를 수 있다.
+
+    받은 가격은 사용자·종목별로 QUOTE_HOLD_SECONDS(35초) 동안 Redis에 두고, 그 안에 들어온 주문(POST /api/trades)을 이 가격으로 체결한다.
+    화면에는 valid_seconds = QUOTE_ORDER_SECONDS(30초)로 알린다.
+    KIS 호출을 아끼려 로그인 사용자만, 주문할 수 있는 시간에만 받고, 같은 종목은 QUOTE_CACHE_SECONDS 동안 받은 값을 함께 쓴다.
+    수집 값(last_price·price_ticks)은 바꾸지 않는다.
+    """
+    async with SessionLocal() as session:
+        stock = await session.scalar(select(Stock).where(Stock.symbol == symbol, Stock.is_active))
+    if stock is None:
+        raise HTTPException(404, "종목을 찾을 수 없습니다.")
+    now = now_kst()
+    if not is_tradable(stock, now, await kr_session(now)):
+        raise HTTPException(409, "지금은 주문할 수 없습니다.")
+    redis = request.app.state.redis
+    latest_key = f"stock:quote:latest:{symbol}"
+    if not (value := await redis.get(latest_key)):
+        try:
+            prices, _ = await provider.fetch([stock])
+        except httpx.HTTPError as e:
+            log.warning("quote %s: %s", symbol, e)
+            prices = {}
+        if symbol not in prices:
+            raise HTTPException(503, "실시간 가격을 받지 못했습니다. 잠시 후 다시 시도해 주세요.")
+        # 체결 금액(가격 × 수량)이 DB에 저장되는 가격(NUMERIC(14,2))과 맞게 0.01 단위로 맞춘다
+        value = f"{prices[symbol].quantize(Decimal('0.01'))}|{datetime.now(timezone.utc).isoformat()}"
+        await redis.set(latest_key, value, ex=QUOTE_CACHE_SECONDS)
+    await redis.set(quote_key(user.id, symbol), value, ex=QUOTE_HOLD_SECONDS)
+    price, at = value.split("|")
+    return {"symbol": symbol, "price": float(price), "quoted_at": at, "valid_seconds": QUOTE_ORDER_SECONDS}
 
 
 # /domestic·/overseas·/search 뒤에 둔다 — 경로가 겹치면 앞에 선언된 라우트가 먼저 잡는다

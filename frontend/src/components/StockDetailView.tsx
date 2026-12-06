@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchStock, fetchTicks, fetchWatchlist, setWatched, type MarketStatus, type Stock, type Tick } from '../api'
+import {
+  fetchQuote,
+  fetchStock,
+  fetchTicks,
+  fetchWatchlist,
+  loginUrl,
+  placeTrade,
+  setWatched,
+  type MarketStatus,
+  type Quote,
+  type Stock,
+  type Tick,
+  type Trade,
+} from '../api'
 import { money, pct, trendClass } from '../format'
 import { AlertLayer } from './AlertLayer'
 import { LazyPriceChart } from './LazyPriceChart'
@@ -67,6 +80,190 @@ function tradeBlock(stock: Stock): TradeBlock | null {
     default:
       return { title, text: '지금은 주문할 수 없습니다.', hours }
   }
+}
+
+type Side = 'buy' | 'sell'
+const sideLabel = (side: Side) => (side === 'buy' ? '매수' : '매도')
+// 매수·매도를 눌렀을 때 띄우는 레이어 — 주문 불가 이유 | 실시간 가격 확인·주문 | 체결 결과 | 가격 조회 실패 | 로그인 안내
+// deadline — 이 가격으로 주문할 수 있는 마지막 시각(ms) = 가격을 요청하기 직전 시각 + valid_seconds(30초). 서버는 받은 뒤 35초까지 받아 준다
+type ConfirmLayer = { kind: 'confirm'; side: Side; shown: number | null; quote: Quote; currency: string; deadline: number }
+type TradeLayer =
+  | ({ kind: 'block' } & TradeBlock)
+  | ConfirmLayer
+  | { kind: 'done'; trade: Trade }
+  | { kind: 'error'; text: string }
+  | { kind: 'login' }
+
+function TradeLayerView({
+  layer,
+  event,
+  onClose,
+  onDone,
+}: {
+  layer: TradeLayer
+  event?: string
+  onClose: () => void
+  onDone: (trade: Trade) => void
+}) {
+  switch (layer.kind) {
+    case 'block':
+      return (
+        <AlertLayer title={layer.title} onClose={onClose}>
+          <p>{layer.text}</p>
+          {layer.hours.length > 0 && (
+            <>
+              <p className="dim">거래 시간</p>
+              <ul className="alert-list">
+                {layer.hours.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </AlertLayer>
+      )
+    case 'login':
+      return (
+        <AlertLayer
+          title="로그인이 필요합니다"
+          onClose={onClose}
+          action={{ label: '로그인', className: 'btn-primary', onClick: () => (window.location.href = loginUrl()) }}
+        >
+          <p>로그인하고 이 종목을 주문해 보세요.</p>
+        </AlertLayer>
+      )
+    case 'error':
+      return (
+        <AlertLayer title="실시간 가격을 받지 못했습니다" onClose={onClose}>
+          <p>{layer.text}</p>
+        </AlertLayer>
+      )
+    case 'confirm':
+      return <ConfirmTrade layer={layer} event={event} onClose={onClose} onDone={onDone} />
+    case 'done': {
+      const { trade } = layer
+      return (
+        <AlertLayer title={`${sideLabel(trade.side)} 체결되었습니다`} onClose={onClose}>
+          <dl className="alert-compare">
+            <dt>수량</dt>
+            <dd>{trade.quantity.toLocaleString('ko-KR')}주</dd>
+            <dt>체결가</dt>
+            <dd>{money(trade.price, trade.currency)}</dd>
+            <dt>{trade.side === 'buy' ? '매수 금액' : '매도 금액'}</dt>
+            <dd>{money(trade.amount, trade.currency)}</dd>
+            {trade.realized_pnl !== null && (
+              <>
+                <dt>실현손익</dt>
+                <dd className={trendClass(trade.realized_pnl)}>
+                  {trade.realized_pnl > 0 ? '+' : ''}
+                  {money(trade.realized_pnl, trade.currency)}
+                </dd>
+              </>
+            )}
+          </dl>
+        </AlertLayer>
+      )
+    }
+  }
+}
+
+// 실시간 가격 확인과 주문 — 화면 가격과 방금 받은 실시간 가격을 비교해 보여 주고, 수량을 받아 그 가격으로 주문한다.
+// 서버는 확인 가격을 valid_seconds보다 조금 더(35초) 기억해 두었다가 그 안의 주문을 이 가격으로 체결한다. 실패하면 레이어에 이유를 보여 준다
+function ConfirmTrade({
+  layer,
+  event,
+  onClose,
+  onDone,
+}: {
+  layer: ConfirmLayer
+  event?: string
+  onClose: () => void
+  onDone: (trade: Trade) => void
+}) {
+  const { side, shown, quote, currency, deadline } = layer
+  const label = sideLabel(side)
+  const diff = shown === null ? null : quote.price - shown
+  // 남은 시간 — 0초가 되면 주문 버튼·수량 입력을 막는다
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      if (t >= deadline) clearInterval(timer)
+    }, 250)
+    return () => clearInterval(timer)
+  }, [deadline])
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000))
+  const expired = remaining === 0
+  const [qty, setQty] = useState('1')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const quantity = Number(qty)
+  const valid = Number.isInteger(quantity) && quantity > 0
+
+  const submit = async () => {
+    setSending(true)
+    setError('')
+    try {
+      onDone(await placeTrade({ symbol: quote.symbol, side, quantity, event }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `${label}하지 못했습니다.`)
+      setSending(false)
+    }
+  }
+
+  return (
+    <AlertLayer
+      title={`이 가격으로 ${label}하시겠습니까?`}
+      onClose={onClose}
+      action={{
+        label: sending ? `${label} 중` : label,
+        className: side === 'buy' ? 'btn-buy' : 'btn-sell',
+        disabled: sending || !valid || expired,
+        onClick: submit,
+      }}
+    >
+      <p>화면의 가격은 수집 회차마다 갱신된 값이라, 방금 거래소에서 받은 실시간 가격과 차이가 있을 수 있습니다.</p>
+      <dl className="alert-compare">
+        <dt>화면 가격</dt>
+        <dd>{shown === null ? '—' : money(shown, currency)}</dd>
+        <dt>실시간 가격</dt>
+        <dd>{money(quote.price, currency)}</dd>
+        <dt>차이</dt>
+        <dd className={diff === null ? '' : trendClass(diff)}>
+          {diff === null ? '—' : diff === 0 ? '없음' : `${diff > 0 ? '+' : ''}${money(diff, currency)}`}
+        </dd>
+      </dl>
+      <label className="alert-field">
+        <span>수량</span>
+        <input
+          // 숫자만 — type=number는 e·+·-·소수점이 들어가므로 text + 입력값에서 숫자 아닌 글자를 지운다. 비우면 0, 앞자리 0은 지운다(05 → 5).
+          // 최대 1,000,000주(서버 상한). 0주면 주문 버튼을 막는다
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          maxLength={7}
+          value={qty}
+          disabled={sending || expired}
+          onChange={(e) => setQty(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0')}
+        />
+        <span>주</span>
+      </label>
+      {/* 주문 금액 — 줄은 항상 두고 값만 바꾼다 (0주면 0원). 입력에 따라 레이어 높이가 바뀌지 않게 */}
+      <div className="alert-total">
+        <span>주문 금액</span>
+        <strong>{money(quote.price * quantity, currency)}</strong>
+      </div>
+      {expired ? (
+        <p className="notice">확인한 가격이 만료되었습니다. 창을 닫고 매수·매도를 다시 눌러 주세요.</p>
+      ) : (
+        <p className="dim">
+          <strong className="alert-count">{remaining}초</strong> 안에 주문해야 이 가격으로 체결됩니다.
+        </p>
+      )}
+      {error && <p className="notice">{error}</p>}
+    </AlertLayer>
+  )
 }
 
 // ready(첫 응답) 전 자리 표시 — 실제 화면과 같은 배치의 글자 없는 회색 막대 (요약·매도/매수·차트)
@@ -195,12 +392,44 @@ export function StockDetailView({
     }
   }
 
-  // 매수·매도 — 장 상태상 주문할 수 없으면 이유를 알림 레이어로 띄운다. 주문 동작은 아직 연결하지 않는다
-  const [tradeAlert, setTradeAlert] = useState<TradeBlock | null>(null)
-  const closeAlert = useCallback(() => setTradeAlert(null), [])
-  const handleTrade = () => {
-    const block = data?.symbol === symbol ? tradeBlock(data.stock) : null
-    if (block) setTradeAlert(block)
+  // 매수·매도 — 장 상태상 주문할 수 없으면 이유를, 주문할 수 있으면 KIS에서 바로 받은 실시간 가격을 화면 가격과 비교해 보여 주고 묻는다.
+  // 레이어는 어느 종목의 것인지 함께 둔다. 확인 레이어에서 수량을 받아 그 실시간 가격으로 주문한다 (ConfirmTrade)
+  const [layer, setLayer] = useState<{ symbol: string; layer: TradeLayer } | null>(null)
+  const [quoting, setQuoting] = useState<Side | null>(null)
+  const closeLayer = useCallback(() => setLayer(null), [])
+  // 체결되면 결과를 보여 주고 내 보유·최근 거래를 다시 받는다
+  const [traded, setTraded] = useState(0)
+  const onTraded = (trade: Trade) => {
+    setLayer({ symbol, layer: { kind: 'done', trade } })
+    setTraded((n) => n + 1)
+  }
+  const handleTrade = async (side: Side) => {
+    const current = data?.symbol === symbol ? data.stock : null
+    if (!current) return
+    const block = tradeBlock(current)
+    if (block) return setLayer({ symbol, layer: { kind: 'block', ...block } })
+    if (!loggedIn) return setLayer({ symbol, layer: { kind: 'login' } })
+    setQuoting(side)
+    const startedAt = Date.now() // 서버가 확인 가격을 저장하기 전 — 화면의 만료가 서버보다 늦지 않게
+    try {
+      const quote = await fetchQuote(symbol)
+      setLayer({
+        symbol,
+        layer: {
+          kind: 'confirm',
+          side,
+          shown: current.price,
+          quote,
+          currency: current.currency,
+          deadline: startedAt + quote.valid_seconds * 1000,
+        },
+      })
+    } catch (err) {
+      const text = err instanceof Error ? err.message : '실시간 가격을 받지 못했습니다.'
+      setLayer({ symbol, layer: { kind: 'error', text } })
+    } finally {
+      setQuoting(null)
+    }
   }
 
   // 장 구간이 바뀌는 시각에 상세를 다시 받는다 — SSE는 수집 회차에만 오므로 경계(예: 15:30)가 회차가 아니면 표시가 남는다.
@@ -282,28 +511,16 @@ export function StockDetailView({
         {status && <p className={status.alert ? 'stock-status alert' : 'stock-status'}>{status.text}</p>}
         {/* PC는 요약 패널 맨 아래, 모바일은 화면 하단에 고정 (stock-detail.css) */}
         <div className="trade-actions">
-          <button className="btn btn-sell" disabled={blocked} onClick={handleTrade}>
-            매도
+          <button className="btn btn-sell" disabled={blocked || quoting !== null} onClick={() => handleTrade('sell')}>
+            {quoting === 'sell' ? '확인 중' : '매도'}
           </button>
-          <button className="btn btn-buy" disabled={blocked} onClick={handleTrade}>
-            매수
+          <button className="btn btn-buy" disabled={blocked || quoting !== null} onClick={() => handleTrade('buy')}>
+            {quoting === 'buy' ? '확인 중' : '매수'}
           </button>
         </div>
       </section>
-      {tradeAlert && (
-        <AlertLayer title={tradeAlert.title} onClose={closeAlert}>
-          <p>{tradeAlert.text}</p>
-          {tradeAlert.hours.length > 0 && (
-            <>
-              <p className="dim">거래 시간</p>
-              <ul className="alert-list">
-                {tradeAlert.hours.map((h) => (
-                  <li key={h}>{h}</li>
-                ))}
-              </ul>
-            </>
-          )}
-        </AlertLayer>
+      {layer?.symbol === symbol && (
+        <TradeLayerView layer={layer.layer} event={event} onClose={closeLayer} onDone={onTraded} />
       )}
       {/* 오른쪽 2/3 — 최근 2일 가격 차트. 틱을 받기 전에는 같은 높이의 빈 영역 */}
       <section className="panel stock-detail-main">
@@ -325,6 +542,7 @@ export function StockDetailView({
         accountName={accountName}
         price={stock.price}
         currency={stock.currency}
+        reload={traded}
       />
     </div>
   )

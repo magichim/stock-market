@@ -1,4 +1,4 @@
-"""계좌 조회와 체결·환전. 오더북이 없어 주문은 그 시점 최신가로 즉시 전량 체결된다 (DB_DESIGN.md "체결 규칙").
+"""계좌 조회와 체결·환전. 오더북이 없어 주문은 주문 직전에 확인한 실시간 가격(quote)으로 즉시 전량 체결된다 (DB_DESIGN.md "체결 규칙").
 
 현금은 통화별(account_balances)로 두고, 종목은 그 종목 통화의 현금으로만 사고판다. 평가액·수익률은 KRW 환산.
 """
@@ -17,6 +17,15 @@ from .market import is_market_open, is_tradable, kr_session, now_kst
 from .models import Account, AccountBalance, Event, Exchange, FxRate, Holding, PriceTick, Stock, Trade
 
 BASE_CURRENCY = "KRW"
+# 주문 확인 가격 — GET /api/stocks/{symbol}/quote가 사용자·종목별로 Redis에 두고, 이 시간 안의 주문만 그 가격으로 체결한다.
+# 화면에는 QUOTE_ORDER_SECONDS로 알리고(카운트 후 주문 버튼을 막는다), 서버는 응답·주문 요청이 오가는 시간만큼 5초 더 둔다
+QUOTE_ORDER_SECONDS = 30
+QUOTE_HOLD_SECONDS = QUOTE_ORDER_SECONDS + 5
+
+
+def quote_key(user_id: int, symbol: str) -> str:
+    """값은 "{가격}|{받은 시각 ISO}"."""
+    return f"stock:quote:user:{user_id}:{symbol}"
 
 
 def _initial_cash(event: Event | None) -> Decimal:
@@ -128,19 +137,20 @@ async def _balance(session: AsyncSession, account_id: int, currency: str) -> Acc
 
 
 async def execute_trade(
-    session: AsyncSession, user_id: int, event: Event | None, symbol: str, side: Literal["buy", "sell"], quantity: int
+    session: AsyncSession, user_id: int, event: Event | None, symbol: str, side: Literal["buy", "sell"], quantity: int,
+    price: Decimal,
 ) -> Trade:
+    """price는 사용자가 주문 전에 확인한 실시간 가격(quote) — 수집 회차 값(last_price)이 아니다."""
     stock = await session.scalar(select(Stock).where(Stock.symbol == symbol))
     # 거래정지로 꺼진 종목은 "거래정지 종목입니다."로 거부한다 (_check_tradable)
     if stock is None or not (stock.is_active or stock.trading_halted):
         raise HTTPException(404, "종목을 찾을 수 없습니다.")
     await _check_tradable(stock, event)
-    if stock.last_price is None or _is_stale(stock.last_price_at):
-        raise HTTPException(409, "최신 가격이 없어 체결할 수 없습니다.")
+    if stock.last_price is None:  # 평가액(account_summary)은 last_price로 계산한다 — 한 번도 수집되지 않은 종목은 받지 않는다
+        raise HTTPException(409, "가격 기록이 없어 체결할 수 없습니다.")
 
     account = await _lock_account(session, user_id, event, create=side == "buy")
     holding = account and await session.get(Holding, (account.id, stock.id))
-    price = stock.last_price
     amount = price * quantity
     realized = None
 
@@ -164,6 +174,7 @@ async def execute_trade(
         if holding.quantity == 0:
             await session.delete(holding)
 
+    # 체결가의 원천은 quote지만, 체결 직전 수집 틱을 함께 남겨 화면 가격과 비교할 수 있게 한다
     tick_id = await session.scalar(
         select(PriceTick.id).where(PriceTick.stock_id == stock.id).order_by(PriceTick.collected_at.desc()).limit(1)
     )

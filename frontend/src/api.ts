@@ -173,6 +173,11 @@ export const fetchTicks = async (symbol: string, days = 2) =>
   json<Tick[]>(await send(`/api/stocks/${encodeURIComponent(symbol)}/ticks?days=${days}`))
 // 종목 상세 — 목록 한 줄과 같은 값. 없거나 꺼진 종목은 404
 export const fetchStock = async (symbol: string) => json<Stock>(await send(`/api/stocks/${encodeURIComponent(symbol)}`))
+// 주문 확인용 실시간 가격 — 누른 순간 KIS에서 받은 값 (로그인·주문 가능 시간에만). quoted_at은 받은 시각(UTC ISO).
+// valid_seconds(30초) 안에 낸 주문(placeTrade)이 이 가격으로 체결된다 — 서버는 오가는 시간을 고려해 35초까지 받는다
+export type Quote = { symbol: string; price: number; quoted_at: string; valid_seconds: number }
+export const fetchQuote = async (symbol: string) =>
+  json<Quote>(await send(`/api/stocks/${encodeURIComponent(symbol)}/quote`))
 // 주요 지수·환율 — 실패한 항목은 price·prev_close가 null
 export type MarketIndex = { name: string; price: number | null; prev_close: number | null }
 export const fetchIndices = async () => json<MarketIndex[]>(await send('/api/indices'))
@@ -195,7 +200,7 @@ export const fetchTrades = async (event?: string, { symbol, limit }: { symbol?: 
 }
 export const fetchLeaderboard = async (query: string) => json<RankEntry[]>(await send(`/api/leaderboard?${query}`))
 
-// 시장가 주문 — 최신가로 즉시 전량 체결된다
+// 시장가 주문 — 직전에 fetchQuote로 확인한 실시간 가격으로 즉시 전량 체결된다 (확인 가격이 만료되면 409)
 export async function placeTrade(body: { symbol: string; side: 'buy' | 'sell'; quantity: number; event?: string }) {
   return json<Trade>(
     await send('/api/trades', {

@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import CurrentUser, require_user
 from ..db import SessionLocal
 from ..models import Account, Event, Exchange, Stock, Trade
-from ..trading import account_summary, execute_exchange, execute_trade
+from ..trading import account_summary, execute_exchange, execute_trade, quote_key
 from ..users import require_user_row
 
 router = APIRouter(prefix="/api")
@@ -78,15 +78,25 @@ class TradeIn(BaseModel):
 
 
 @router.post("/trades")
-async def post_trade(body: TradeIn, user: CurrentUser = Depends(require_user)) -> dict:
-    """시장가 주문 — 최신가로 즉시 전량 체결된다."""
+async def post_trade(body: TradeIn, request: Request, user: CurrentUser = Depends(require_user)) -> dict:
+    """시장가 주문 — 주문 직전에 확인한 실시간 가격(GET /api/stocks/{symbol}/quote)으로 즉시 전량 체결된다.
+
+    확인 가격이 없거나 QUOTE_HOLD_SECONDS가 지났으면 거부한다 — 수집 회차 사이의 지난 가격으로 사고파는 것을 막는다.
+    체결되면 확인 가격을 지운다 (같은 가격으로 다시 주문하려면 다시 확인). 실패하면 남겨 두어 수량만 고쳐 다시 낼 수 있다.
+    """
+    redis = request.app.state.redis
+    key = quote_key(user.id, body.symbol)
+    held = await redis.get(key)
+    if held is None:
+        raise HTTPException(409, "확인한 실시간 가격이 만료되었습니다. 매수·매도를 다시 눌러 가격을 확인해 주세요.")
     async with SessionLocal() as session:
         ev = await find_event(session, body.event)
         stock = await session.scalar(select(Stock).where(Stock.symbol == body.symbol))
         if body.side == "buy":
             await require_user_row(session, user.id)  # 첫 매수에 계좌가 생긴다 — accounts.user_id → users FK
-        trade = await execute_trade(session, user.id, ev, body.symbol, body.side, body.quantity)
-        return _trade_out(trade, stock)
+        trade = await execute_trade(session, user.id, ev, body.symbol, body.side, body.quantity, Decimal(held.split("|")[0]))
+    await redis.delete(key)
+    return _trade_out(trade, stock)
 
 
 class ExchangeIn(BaseModel):

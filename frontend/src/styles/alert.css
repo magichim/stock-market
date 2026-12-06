@@ -51,7 +51,84 @@
   color: var(--text-dim);
 }
 
-.alert-box .btn {
+/* 가격 비교 (주문 확인) — 이름 왼쪽, 값 오른쪽 */
+.alert-compare {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 4px 0 0;
+  padding: 12px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.alert-compare dt {
+  color: var(--text-dim);
+}
+
+.alert-compare dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 입력 한 줄 (예: 주문 수량) — 이름 · 입력 · 단위 */
+.alert-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-field span:first-child {
+  color: var(--text-dim);
+}
+
+.alert-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  text-align: right;
+}
+
+/* 합계 한 줄 (예: 주문 금액) — 이름 왼쪽, 값 오른쪽. 값이 길어도 한 줄 */
+.alert-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.alert-total span {
+  color: var(--text-dim);
+}
+
+.alert-total strong {
+  font-size: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 버튼 줄 — 확인 하나, 또는 취소·실행 두 개를 같은 폭으로 */
+.alert-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
   margin-top: 4px;
+}
+
+.alert-actions .btn {
   padding: 11px 0;
+}
+
+/* 주문 확인 남은 시간 — 숫자 폭을 고정해 줄어들 때 글자가 흔들리지 않게 */
+.alert-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }

@@ -26,6 +26,7 @@ export function StockActivity({
   accountName,
   price,
   currency,
+  reload,
 }: {
   symbol: string
   loggedIn: boolean
@@ -33,6 +34,7 @@ export function StockActivity({
   accountName: string
   price: number | null // 현재가 — 없으면 서버가 계산한 값
   currency: string
+  reload: number // 바뀌면 다시 받는다 (상세에서 체결된 뒤)
 }) {
   // 어느 종목·계좌의 것인지 함께 둔다 — 바뀐 직후에는 이전 값을 그리지 않는다
   const key = `${symbol}|${event ?? ''}`
@@ -53,7 +55,7 @@ export function StockActivity({
     return () => {
       alive = false
     }
-  }, [loggedIn, symbol, event, key])
+  }, [loggedIn, symbol, event, key, reload])
 
   if (!loggedIn) {
     return (

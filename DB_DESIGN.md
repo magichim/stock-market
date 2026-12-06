@@ -1,6 +1,6 @@
 # DB 설계 — 주식 모의 거래 (PostgreSQL 17)
 
-SERVICE_PLAN.md를 구체화한 스키마. 정해진 주기마다 증권거래소 API로 지정 종목의 현재가를 적재하고, 사용자는 그 가격으로 가상 자금을 매수·매도한다. 오더북(호가 매칭)이 없어 주문은 **항상 그 시점의 최신가로 즉시 전량 체결**된다. 인센티브는 수익률과 리더보드(실시간 / 월간 / 연간 / 이벤트)다.
+SERVICE_PLAN.md를 구체화한 스키마. 정해진 주기마다 증권거래소 API로 지정 종목의 현재가를 적재하고, 사용자는 그 가격으로 가상 자금을 매수·매도한다. 오더북(호가 매칭)이 없어 주문은 **주문 직전에 확인한 실시간 가격으로 즉시 전량 체결**된다 (아래 "체결 규칙"). 인센티브는 수익률과 리더보드(실시간 / 월간 / 연간 / 이벤트)다.
 
 ```
 [predict-market API]                 [stock_market DB — 이 서비스 전용]
@@ -199,7 +199,7 @@ CREATE TABLE holdings (
 
 ### trades
 
-append-only 체결 내역. 주문 = 체결이라 주문 테이블이 따로 없다. 금액 컬럼은 모두 종목 통화(`stocks.currency`)다. `price`는 체결 시점의 `stocks.last_price`, `tick_id`는 그 가격의 원천 틱. 매도는 `realized_pnl = (체결가 − 평단) × 수량`을 기록한다.
+append-only 체결 내역. 주문 = 체결이라 주문 테이블이 따로 없다. 금액 컬럼은 모두 종목 통화(`stocks.currency`)다. `price`는 주문 직전에 확인한 실시간 가격(quote), `tick_id`는 체결 직전 수집 틱(화면에 보이던 가격과 비교용). 매도는 `realized_pnl = (체결가 − 평단) × 수량`을 기록한다.
 
 ```sql
 CREATE TABLE trades (
@@ -220,7 +220,10 @@ CREATE INDEX idx_trades_account_time ON trades (account_id, executed_at DESC);
 
 #### 체결 규칙
 
-1. 그 종목을 거래할 수 있는 시간이고(국내 종목은 개장일의 정규장 09:00–15:30, NXT 거래 종목은 NXT 프리·애프터마켓 포함 — `KR_MARKET.md`. 해외 종목은 KST 평일 09:00–15:30), 종목 최신가가 신선할 때(`last_price_at`이 수집 주기 × 3 이내)만 체결한다. 이벤트 계좌는 이벤트 기간 안에서만.
+1. 그 종목을 거래할 수 있는 시간이고(국내 종목은 개장일의 정규장 09:00–15:30, NXT 거래 종목은 NXT 프리·애프터마켓 포함 — `KR_MARKET.md`. 해외 종목은 KST 평일 09:00–15:30), 사용자가 직전에 확인한 실시간 가격(quote)이 있을 때만 그 가격으로 체결한다. 이벤트 계좌는 이벤트 기간 안에서만.
+   - 확인: 매수·매도를 누르면 `GET /api/stocks/{symbol}/quote`가 KIS에서 가격을 받아 사용자·종목별로 Redis(`stock:quote:user:…`, 35초)에 두고, 화면은 그 가격을 수집 회차 가격과 비교해 보여 준다. 화면은 30초를 세고 0초가 되면 주문 버튼을 막는다 — 서버의 5초 여유는 응답·주문 요청이 오가는 시간.
+   - 주문: `POST /api/trades`는 그 값으로만 체결하고(클라이언트가 보낸 가격은 받지 않는다), 체결되면 지운다. 없거나 만료됐으면 409 — 수집 회차 사이의 지난 가격으로 사고파는 것을 막는다.
+   - 한 번도 수집되지 않은 종목(`last_price` 없음)은 평가액을 계산할 수 없어 받지 않는다.
 2. 한 트랜잭션에서 계좌 행을 `SELECT ... FOR UPDATE`로 잠근 뒤 종목 통화 잔액·보유 수량을 확인하고 `account_balances`, `holdings`, `trades`를 함께 갱신한다 — 동시 주문·환전으로 잔액이 음수가 되거나 초과 매도되지 않는다 (`amount >= 0`, `quantity > 0` CHECK가 최종 방어선).
 3. 환전도 같은 계좌 잠금 아래에서 두 통화 잔액과 `exchanges`를 함께 갱신한다. KST 평일 09:00–15:30(휴장일 미반영)과 이벤트 기간 안에서만 되고, KRW가 아닌 통화는 환율이 신선할 때(`rate_at`이 수집 주기 × 3 이내)만 체결한다.
 4. 수수료·세금은 아직 없다. 필요해지면 `trades.fee` 컬럼을 추가하고 현금 차감에 반영한다.
@@ -296,6 +299,8 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | --- | --- | --- |
 | `stock:lb:realtime` | ZSET | 실시간 리더보드. member = user_id, score = 누적 수익률. 수집 직후 임시 키에 만들어 `RENAME`으로 원자 교체 |
 | `stock:prices:{종목코드}` | pub/sub 채널 (종목별) | 종목 상세 실시간 갱신(SSE). 수집 회차마다 수집기가 종목마다 상세 API와 같은 값을 발행한다 (`prices.publish_prices`). 워커마다 구독 연결 1개(`price_hub.PriceHub`)로 지금 보고 있는 종목 채널만 구독해 SSE 연결들에 나눠 준다. 저장되지 않는다 (`redis-nginx.md`) |
+| `stock:quote:latest:{종목코드}` | STRING (EX 2초) | 주문 확인용 실시간 가격 `"{가격}\|{받은 시각 ISO}"` (`GET /api/stocks/{symbol}/quote`). 같은 종목을 2초 안에 다시 물으면 KIS를 부르지 않고 이 값을 준다 |
+| `stock:quote:user:{user_id}:{종목코드}` | STRING (EX 35초) | 그 사용자가 확인한 가격 (값은 위와 같다). `POST /api/trades`가 이 가격으로 체결하고 지운다. 없으면 주문 거부 |
 | `stock:lock:collect` | STRING (NX, EX 주기−1초) | 워커가 여러 개여도(uvicorn `--workers 2`) 한 주기에 한 워커만 가격을 수집 |
 | `stock:lock:purge:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 사용자 동기화(`ranked`)·탈퇴 정리를 하루 한 번만 (실패 시 키 삭제 후 재시도) |
 | `stock:lock:snapshot:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 장 마감 스냅샷을 하루 한 번만 (실패 시 키 삭제 후 재시도) |
@@ -309,7 +314,7 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | 데이터는 전용 DB, predict-market DB에는 접속하지 않음 | 부하·백업·복구·스키마 변경을 predict-market과 독립. 가격 틱이 쌓여도 predict-market에 영향 없음 |
 | 인증은 predict-market, 프로필은 이 서비스 `users` (첫 로그인 때 predict-market 값으로 채움) | `/api/me`·리더보드가 요청마다 predict-market을 부르지 않는다 (속도·장애 격리). 계정·제외 기준(`ranked`)·탈퇴는 predict-market이 정하고 일 배치로 맞춘다 |
 | `accounts`·`watchlists.user_id` → `users` FK + 일 배치 정리 | predict-market DB로는 FK를 걸 수 없어 이 서비스의 `users`를 기준으로 삼는다. 탈퇴는 일 배치가 `users` 행을 지우면 CASCADE로 정리되고, 정리 전까지는 표시 단계에서 탈퇴 사용자를 거른다 |
-| 오더북·주문 테이블 없음, `trades`만 | 주문은 최신가로 즉시 전량 체결 — 주문 = 체결 |
+| 오더북·주문 테이블 없음, `trades`만 | 주문은 확인한 실시간 가격으로 즉시 전량 체결 — 주문 = 체결 |
 | `stocks.last_price` 캐시 | 체결·평가액·리더보드 계산을 종목 수만큼의 조인으로 끝낸다 |
 | 금액·가격 `NUMERIC` | 부동소수 오차 없이 현금·평단 계산 |
 | 통화별 현금(`account_balances`) + 환전(`exchanges`) | 종목은 시장 통화로 거래하고, 통화 간 이동은 환전으로만 — 환율 변동 손익이 실제처럼 생긴다 |
