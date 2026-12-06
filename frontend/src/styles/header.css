@@ -87,7 +87,7 @@
 .market-nav button {
   padding: 8px 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
   font-size: 14px;
   font-weight: 600;
@@ -114,7 +114,7 @@
   justify-content: center;
   padding: 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
   cursor: pointer;
 }
@@ -206,7 +206,7 @@
   .menu-tabs + button {
     margin-top: 4px;
     border-top: 1px solid var(--border);
-    border-radius: 0 0 8px 8px;
+    border-radius: 0 0 4px 4px;
   }
 
   /* 모바일은 아바타만 */
