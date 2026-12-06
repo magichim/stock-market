@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import json
 import logging
 import random
 from datetime import date, datetime, timedelta, timezone
@@ -12,6 +13,7 @@ from decimal import Decimal
 from typing import Protocol
 
 import httpx
+from fastapi.encoders import jsonable_encoder
 from redis.asyncio import Redis
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -31,10 +33,14 @@ from .market import (
     is_kr_quote_time,
     is_kr_stock_quote_time,
     is_market_open,
+    kr_market_status,
+    kr_session,
     next_collect_at,
     now_kst,
 )
 from .models import FxRate, PriceTick, Stock, StockClose
+from .price_hub import channel
+from .stock_view import close_price, stock_json
 from .seed import MARKET_COUNTRY, MARKET_CURRENCY
 from .users import purge_deleted_users
 
@@ -148,6 +154,25 @@ async def collect_fx(session: AsyncSession) -> None:
         if r.currency in fetched:
             r.rate, r.rate_at = fetched[r.currency], now
     await session.commit()
+
+
+async def publish_prices(session: AsyncSession, redis: Redis, collected: dict[Stock, Decimal]) -> None:
+    """이번 회차에 수집한 종목의 값을 종목별 채널(stock:prices:{종목코드})로 보낸다 — 상세 화면 SSE(price_hub)가 받는다.
+
+    값은 전일 종가·거래 가능 여부까지 상세 API와 같은 모양. 파이프라인으로 묶어 Redis 왕복은 한 번이고,
+    구독자가 없는 채널의 발행은 Redis가 바로 버린다.
+    """
+    if not collected:
+        return
+    rows = (await session.execute(select(Stock, close_price()).where(Stock.id.in_([s.id for s in collected])))).all()
+    now = now_kst()
+    kr = await kr_session(now)
+    status = await kr_market_status(now)  # 상세 API와 같게 국내 종목에는 장 상태를 붙인다
+    async with redis.pipeline(transaction=False) as pipe:
+        for s, close in rows:
+            body = stock_json(s, close, now, kr) | {"market_status": status if MARKET_COUNTRY[s.market] == "KR" else None}
+            pipe.publish(channel(s.symbol), json.dumps(jsonable_encoder(body), ensure_ascii=False))
+        await pipe.execute()
 
 
 NXT_BATCH = 200  # /quotes/nxt 한 번에 넘기는 종목 수 — 게이트웨이가 종목마다 KIS를 불러(0.1초 간격) 대기 시간(120초) 안에 끝나게
@@ -299,6 +324,7 @@ async def run_collector(redis: Redis) -> None:
                     if close_due and await save_closes(session, collected, now.date()):
                         await redis.set(close_key, "1", ex=2 * 86400)
                     await refresh_realtime(session, redis)
+                    await publish_prices(session, redis, collected)
             if is_after_close(now):
                 await _once_per_day(redis, "purge", now.date(), purge_deleted_users)
                 await _once_per_day(redis, "snapshot", now.date(), lambda s: snapshot_equity(s, now.date()))

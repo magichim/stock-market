@@ -1,18 +1,26 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 
 from ..db import SessionLocal
-from ..market import is_tradable, kr_session, now_kst
-from ..models import PriceTick, Stock, StockClose
+from ..market import kr_market_status, kr_session, now_kst
+from ..models import PriceTick, Stock
+from ..seed import MARKET_COUNTRY
+from ..stock_view import close_price, stock_json
 
 router = APIRouter(prefix="/api/stocks")
 
 # 목록 페이지 — 화면은 50개씩 '더보기'로 늘린다
 Offset = Query(0, ge=0)
 Limit = Query(50, ge=1, le=500)
+# 상세 실시간 갱신(SSE) — 메시지가 없을 때 이 간격으로 주석 줄을 보내 프록시(nginx 기본 60초)가 연결을 끊지 않게 한다
+HEARTBEAT_SECONDS = 20
+# 차트 틱 최대 개수 — 넘으면 처음·끝을 포함해 고른 간격으로 골라 낸다 (수집 주기를 줄이거나 days를 키워도 응답이 커지지 않게)
+MAX_TICKS = 500
 
 
 @router.get("/domestic")
@@ -37,41 +45,12 @@ async def overseas_stocks(
     return await list_stocks([Stock.currency != "KRW", *([Stock.kind == group] if group else [])], offset, limit)
 
 
-def _close_price():
-    """등락률 기준 — 최신가가 찍힌 날(KST)보다 앞선 마지막 종가. 그날 15:30:00에 기록되는 당일 종가는 애프터마켓에도 쓰지 않는다."""
-    return (
-        select(StockClose.price)
-        .where(
-            StockClose.stock_id == Stock.id,
-            StockClose.close_date < func.date(func.timezone("Asia/Seoul", Stock.last_price_at)),
-        )
-        .order_by(StockClose.close_date.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
-
-
-def _stock_json(s: Stock, close, now, kr) -> dict:
-    """목록 한 줄·상세에 같은 모양으로 내보낸다. kr은 kr_session(now)."""
-    return {
-        "symbol": s.symbol,
-        "name": s.name,
-        "market": s.market,
-        "kind": s.kind,
-        "currency": s.currency,
-        "price": float(s.last_price) if s.last_price is not None else None,
-        "close_price": float(close) if close is not None else None,  # 전 거래일 종가 — 없으면 등락률 없음
-        "price_at": s.last_price_at,
-        "tradable": is_tradable(s, now, kr),  # 지금 주문할 수 있는지
-    }
-
-
 async def list_stocks(filters: list, offset: int, limit: int) -> dict:
     """등록된 순(시드 목록 순서 display_order, 같으면 종목코드). has_more — 다음 페이지가 있는지."""
     async with SessionLocal() as session:
         rows = (
             await session.execute(
-                select(Stock, _close_price())
+                select(Stock, close_price())
                 .where(Stock.is_active, ~Stock.unavailable, *filters)
                 .order_by(Stock.display_order, Stock.symbol)
                 .offset(offset)
@@ -83,7 +62,7 @@ async def list_stocks(filters: list, offset: int, limit: int) -> dict:
         return {
             "session": kr,  # 국내 장 구간 — regular | nxt | null(닫힘)
             "has_more": len(rows) > limit,
-            "stocks": [_stock_json(s, close, now, kr) for s, close in rows[:limit]],
+            "stocks": [stock_json(s, close, now, kr) for s, close in rows[:limit]],
         }
 
 
@@ -128,7 +107,7 @@ async def ticks(
     symbol: str, hours: int = Query(24, ge=1, le=24 * 30), days: int | None = Query(None, ge=1, le=30)
 ) -> list[dict]:
     """차트용 가격 시계열. days가 있으면 틱이 있는 최근 days개 날짜(KST) 전체 — 주말·휴장 뒤에도 비지 않는다.
-    없으면 지금부터 최근 hours시간."""
+    없으면 지금부터 최근 hours시간. MAX_TICKS개를 넘으면 고른 간격으로 줄인다."""
     kst_date = func.date(func.timezone("Asia/Seoul", PriceTick.collected_at))
     async with SessionLocal() as session:
         stock_id = await session.scalar(select(Stock.id).where(Stock.symbol == symbol))
@@ -142,25 +121,73 @@ async def ticks(
             cond = kst_date >= select(func.min(dates.c.d)).scalar_subquery()
         else:
             cond = PriceTick.collected_at >= datetime.now(timezone.utc) - timedelta(hours=hours)
-        rows = await session.execute(
-            select(PriceTick.collected_at, PriceTick.price)
-            .where(PriceTick.stock_id == stock_id, cond)
-            .order_by(PriceTick.collected_at)
-        )
-        return [{"t": t, "price": float(p)} for t, p in rows]
+        rows = (
+            await session.execute(
+                select(PriceTick.collected_at, PriceTick.price)
+                .where(PriceTick.stock_id == stock_id, cond)
+                .order_by(PriceTick.collected_at)
+            )
+        ).all()
+    if len(rows) > MAX_TICKS:
+        # 처음·끝을 포함해 고른 간격으로 MAX_TICKS개 — 마지막(최신 가격)이 빠지지 않는다
+        rows = [rows[round(i * (len(rows) - 1) / (MAX_TICKS - 1))] for i in range(MAX_TICKS)]
+    return [{"t": t, "price": float(p)} for t, p in rows]
+
+
+@router.get("/{symbol}/stream")
+async def stream(symbol: str, request: Request) -> StreamingResponse:
+    """종목 상세 실시간 갱신(SSE). 공개 API — 인증을 쓰지 않으므로 access 만료(401)와 무관하다.
+
+    - data: 수집 회차마다 이 종목의 값 (상세 API와 같은 모양)
+    - event: ready — 이 종목 채널 구독이 Redis에서 확인됐다(처음 연결·Redis 재연결 뒤). 브라우저는 상세·틱을 다시 받아 놓친 회차를 메운다
+    - 주석(: ping) — 메시지가 없을 때 HEARTBEAT_SECONDS마다, 프록시가 연결을 끊지 않게
+
+    Redis 구독은 워커마다 하나(price_hub.PriceHub)이고, 이 연결은 그 워커의 중계에 등록만 한다.
+    """
+    hub = request.app.state.price_hub
+
+    async def events():
+        watcher = hub.watch(symbol)
+        try:
+            yield ": connected\n\n"  # 바로 한 줄 보내 프록시(vite dev 등)가 응답 헤더를 붙잡아 두지 않게
+            while True:
+                try:
+                    await asyncio.wait_for(watcher.event.wait(), HEARTBEAT_SECONDS)
+                except TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                ready, data = watcher.take()
+                if data:
+                    yield f"data: {data}\n\n"
+                if ready:
+                    yield "event: ready\ndata: \n\n"
+        finally:
+            hub.unwatch(watcher)  # 브라우저가 떠나면 Starlette가 이 생성기를 취소한다
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},  # nginx가 버퍼링하지 않고 바로 흘려보낸다
+    )
 
 
 # /domestic·/overseas·/search 뒤에 둔다 — 경로가 겹치면 앞에 선언된 라우트가 먼저 잡는다
 @router.get("/{symbol}")
 async def stock(symbol: str) -> dict:
-    """종목 상세 — 목록 한 줄과 같은 값. 꺼졌거나(is_active=false) 조회 불가(unavailable) 종목은 404."""
+    """종목 상세 — 목록 한 줄과 같은 값. 거래정지·조회 불가로 꺼진 종목도 상태를 보여 주려고 돌려준다
+    (목록·검색에서는 빠진다). 사람이 직접 끈 종목(is_active=false, 거래정지·조회 불가 아님)만 404."""
     async with SessionLocal() as session:
         row = (
             await session.execute(
-                select(Stock, _close_price()).where(Stock.symbol == symbol, Stock.is_active, ~Stock.unavailable)
+                select(Stock, close_price()).where(
+                    Stock.symbol == symbol, Stock.is_active | Stock.trading_halted | Stock.unavailable
+                )
             )
         ).first()
     if row is None:
         raise HTTPException(404, "종목을 찾을 수 없습니다.")
     now = now_kst()
-    return _stock_json(*row, now, await kr_session(now))
+    body = stock_json(*row, now, await kr_session(now))
+    # 국내 종목은 장 상태(프리·정규·애프터·마감·휴장)와 다음 변경 시각 — 화면이 그 시각에 다시 받아 표시를 바꾼다
+    body["market_status"] = await kr_market_status(now) if MARKET_COUNTRY[row[0].market] == "KR" else None
+    return body

@@ -21,6 +21,28 @@
   margin-left: auto;
 }
 
+/* 국내 장 상태 줄 — 열려 있으면(프리·정규·애프터) 초록 점, 아니면 회색 점 */
+.market-phase {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.market-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.market-dot.open {
+  background: #2f9e44;
+}
+
 .stock-summary-price {
   font-size: 28px;
   font-weight: 800;
@@ -36,9 +58,121 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 매수·매도 — PC는 요약 패널 맨 아래 두 칸 */
+.trade-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.trade-actions .btn {
+  padding: 12px 0;
+  font-size: 15px;
+}
+
+.btn-buy {
+  background: var(--up);
+  color: #fff;
+}
+
+.btn-sell {
+  background: var(--down);
+  color: #fff;
+}
+
+/* 거래정지·조회 불가 — 주문 불가 */
+.btn-buy:disabled,
+.btn-sell:disabled {
+  background: var(--border);
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+/* 종목코드 줄의 상태 표시 — NXT 거래 종목·거래정지·조회 불가 */
+.stock-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stock-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--text-dim);
+}
+
+.stock-badge-alert {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* 종목 상태 안내 문구 — 거래정지·조회 불가는 빨강, NXT 미거래는 회색 */
+.stock-status {
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.stock-status.alert {
+  background: #fdecec;
+  color: var(--red);
+}
+
+/* 첫 응답(ready) 전 스켈레톤 — 막대 모양은 home.css의 .skeleton, 크기만 실제 요소에 맞춘다 */
+.skeleton-logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 30%;
+}
+
+.skeleton-name {
+  flex: 1;
+}
+
+.skeleton-price {
+  height: 32px;
+}
+
+.skeleton-btn {
+  height: 44px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+/* 차트 자리 — .price-chart 높이를 채운다 */
+.skeleton-chart {
+  flex: 1;
+  margin: 0;
+}
+
 @media (max-width: 768px) {
+  /* 하단 고정 바(.trade-actions)에 가려지지 않게 아래 여백을 둔다 */
   .stock-detail {
     grid-template-columns: 1fr;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  /* 매수·매도 — 화면 하단에 고정 */
+  .trade-actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    margin: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 1px solid var(--border);
   }
 
   .stock-summary-price {

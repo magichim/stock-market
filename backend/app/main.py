@@ -12,6 +12,7 @@ from sqlalchemy import text
 from .auth import CurrentUser, get_optional_user, origin_allowed
 from .config import settings
 from .db import Base, apply_schema_patches, engine, ensure_database
+from .price_hub import PriceHub
 from .prices import run_close_recorder, run_collector
 from .routers.indices import client as indices_client
 from .routers.indices import router as indices_router
@@ -36,10 +37,14 @@ async def lifespan(app: FastAPI):
         await apply_schema_patches(conn)
         await seed_stocks(conn)
     app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    # 종목 상세 SSE 중계 — 워커마다 Redis 구독 연결 1개 (price_hub.py)
+    app.state.price_hub = PriceHub(settings.redis_url)
+    app.state.price_hub.start()
     tasks = [asyncio.create_task(job(app.state.redis)) for job in (run_collector, run_close_recorder)]
     yield
     for task in tasks:
         task.cancel()
+    await app.state.price_hub.stop()
     await app.state.redis.aclose()
     await engine.dispose()
     await users_client.aclose()

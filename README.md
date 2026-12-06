@@ -56,6 +56,8 @@ cd frontend && npm ci && npm run build:deploy
 cd ../backend && ./server.sh restart   # 첫 배포·백엔드 변경 때만. start|dev|stop|restart|status|log, PORT 기본 8100
 ```
 
+종목 상세의 실시간 갱신은 SSE(`GET /api/stocks/{symbol}/stream`)다. 응답에 `X-Accel-Buffering: no`를 붙여 nginx가 버퍼링하지 않고, 메시지가 없을 때 20초마다 주석 줄을 보내 nginx 기본 `proxy_read_timeout`(60초)에 끊기지 않는다. Redis 구독은 워커마다 연결 하나(`backend/app/price_hub.py`)로 지금 보고 있는 종목 채널만 받는다. Redis 사용 방식·재연결과 nginx 점검 항목은 `redis-nginx.md`.
+
 `build:deploy`는 서비스 중인 dist를 건드리지 않고 `dist-next`에 빌드한 뒤 폴더 이름만 바꿔 교체한다. 백엔드는 요청마다 `frontend/dist`에서 파일을 읽으므로 프론트만 바뀐 배포는 재시작이 필요 없다.
 
 - 빌드가 실패하면 기존 dist가 그대로 남는다.

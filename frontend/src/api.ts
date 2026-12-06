@@ -52,6 +52,13 @@ export async function fetchMe(): Promise<User | null> {
 // 국내 장 구간 — 정규장 / NXT 프리·애프터마켓 / 닫힘
 export type MarketSession = 'regular' | 'nxt' | null
 
+// 국내 장 상태 (종목 상세) — 프리마켓 08:00–08:50, 공백 08:50–09:00, 정규장 09:00–15:30, 애프터마켓 15:30–20:00, 마감, 휴장일.
+// next_change_at은 다음 구간이 바뀌는 시각(UTC ISO) — 화면은 그때 상세를 다시 받는다. 장 시간 검사를 끄면(개발) null
+export interface MarketStatus {
+  phase: 'pre' | 'gap' | 'regular' | 'after' | 'closed' | 'holiday'
+  next_change_at: string | null
+}
+
 export interface Stock {
   symbol: string
   name: string
@@ -62,6 +69,10 @@ export interface Stock {
   close_price: number | null // 전 거래일 종가 — 없으면 등락률을 표시하지 않는다
   price_at: string | null
   tradable: boolean // 지금 주문할 수 있는지 (휴장일·장 구간·NXT 거래 여부 반영)
+  nxt_tradable: boolean // NXT(프리·애프터마켓) 거래 종목 — 국내만 의미가 있다
+  trading_halted: boolean // 거래정지 — 주문 불가
+  unavailable: boolean // 시세를 조회할 수 없는 종목 — 가격이 갱신되지 않는다
+  market_status?: MarketStatus | null // 국내 장 상태 — 종목 상세·실시간 갱신에만 있다 (해외 종목은 null)
 }
 
 // 가격·평가액·손익은 종목 통화, value_krw만 KRW 환산

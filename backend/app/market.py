@@ -123,6 +123,44 @@ async def kr_session(now: datetime) -> Session | None:
     return session if session and await is_kr_trading_day(now.date()) else None
 
 
+# 화면에 보여 줄 국내 장 상태 — 프리마켓·애프터마켓을 나눈다 (주문 판단은 kr_session)
+MarketPhase = Literal["pre", "gap", "regular", "after", "closed", "holiday"]
+# 하루 중 구간이 바뀌는 시각 — 08:00 프리마켓, 08:50 공백, 09:00 정규장, 15:30 애프터마켓, 20:00 마감
+_BOUNDARIES = (NXT_SESSIONS[0][0], NXT_SESSIONS[0][1], OPEN, CLOSE, KR_QUOTE_CLOSE)
+
+
+async def kr_market_status(now: datetime) -> dict:
+    """국내 장 상태와 다음 구간이 바뀌는 시각 — 종목 상세가 표시하고, 화면은 next_change_at에 다시 받아 표시를 바꾼다.
+
+    개장일은 장 시간대(08:00–20:00)에만 확인한다 (kr_session과 같다) — 그 밖에 화면 요청이 KIS 휴장일 조회를 일으키지 않게.
+    그래서 평일 08:00 전·20:00 뒤는 휴장일이어도 closed다. 주말은 조회 없이 holiday.
+    """
+    if settings.ignore_market_hours:
+        return {"phase": "regular", "next_change_at": None}
+    t = now.time()
+    tomorrow_open = datetime.combine(now.date() + timedelta(days=1), _BOUNDARIES[0], KST)
+    if now.weekday() >= 5:
+        phase: MarketPhase = "holiday"
+    elif not (_BOUNDARIES[0] <= t < KR_QUOTE_CLOSE):
+        phase = "closed"
+    elif not await is_kr_trading_day(now.date()):
+        phase = "holiday"
+    elif t < NXT_SESSIONS[0][1]:
+        phase = "pre"
+    elif t < OPEN:
+        phase = "gap"
+    elif t < CLOSE:
+        phase = "regular"
+    else:
+        phase = "after"
+    if phase == "holiday":
+        next_change = tomorrow_open
+    else:
+        later = [b for b in _BOUNDARIES if b > t]
+        next_change = datetime.combine(now.date(), later[0], KST) if later else tomorrow_open
+    return {"phase": phase, "next_change_at": next_change.astimezone(timezone.utc)}
+
+
 def is_tradable(stock: Stock, now: datetime, session: Session | None) -> bool:
     """session은 kr_session(now). 국내 종목은 정규장이면 모두, NXT 구간이면 NXT 거래 종목만 — 거래정지 종목은 언제나 불가. 해외 종목은 정규장 시간표."""
     if MARKET_COUNTRY[stock.market] != "KR":

@@ -272,6 +272,7 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | 키 | 타입 | 용도 |
 | --- | --- | --- |
 | `stock:lb:realtime` | ZSET | 실시간 리더보드. member = user_id, score = 누적 수익률. 수집 직후 임시 키에 만들어 `RENAME`으로 원자 교체 |
+| `stock:prices:{종목코드}` | pub/sub 채널 (종목별) | 종목 상세 실시간 갱신(SSE). 수집 회차마다 수집기가 종목마다 상세 API와 같은 값을 발행한다 (`prices.publish_prices`). 워커마다 구독 연결 1개(`price_hub.PriceHub`)로 지금 보고 있는 종목 채널만 구독해 SSE 연결들에 나눠 준다. 저장되지 않는다 (`redis-nginx.md`) |
 | `stock:lock:collect` | STRING (NX, EX 주기−1초) | 워커가 여러 개여도(uvicorn `--workers 2`) 한 주기에 한 워커만 가격을 수집 |
 | `stock:lock:purge:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 탈퇴 사용자 정리를 하루 한 번만 (실패 시 키 삭제 후 재시도) |
 | `stock:lock:snapshot:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 장 마감 스냅샷을 하루 한 번만 (실패 시 키 삭제 후 재시도) |
