@@ -218,6 +218,15 @@ export const updateProfile = async (display_name: string) =>
       body: JSON.stringify({ display_name }),
     }),
   )
+// 아이디 — stock 서비스 안에서만 바뀐다 (agisaja.com 로그인 아이디는 그대로)
+export const updateUsername = async (username: string) =>
+  json<User>(
+    await send('/api/me/username', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    }),
+  )
 export const uploadAvatar = async (image: Blob) =>
   json<User>(await send('/api/me/avatar', { method: 'PUT', headers: { 'Content-Type': image.type }, body: image }))
 export const deleteAvatar = async () => json<User>(await send('/api/me/avatar', { method: 'DELETE' }))

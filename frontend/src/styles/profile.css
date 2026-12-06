@@ -1,68 +1,196 @@
-/* 내 프로필 (ProfileView) */
+/* 내 프로필 (ProfileView) — 위 카드(아바타·이름·아이디), 아래 계정 정보(줄마다 변경) */
 .profile {
-  max-width: 560px;
-}
-
-.profile-avatar-row {
+  width: 100%;
+  max-width: 640px;
   display: flex;
-  align-items: center;
-  gap: 16px;
+  flex-direction: column;
+  gap: 12px;
 }
 
-/* 헤더 아바타(.header-avatar)와 같은 모양, 크게 */
+.profile-hero {
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+}
+
+/* 아바타 — 누르면 사진 변경. 오른쪽 아래 카메라 배지 */
 .profile-avatar {
-  width: 80px;
-  height: 80px;
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: none;
   border-radius: 50%;
   background: var(--main);
   color: #fff;
-  font-size: 32px;
+  font-size: 38px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
+  cursor: pointer;
 }
 
 .profile-avatar img {
   width: 100%;
   height: 100%;
+  border-radius: 50%;
   object-fit: cover;
 }
 
-.profile-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.profile-avatar:disabled {
+  cursor: default;
 }
 
-.profile-name {
+.profile-avatar-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-avatar:not(:disabled):hover .profile-avatar-badge {
+  background: var(--bg);
+}
+
+.profile-who {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 
-.profile-name label {
+.profile-who strong {
+  font-size: 22px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-who > .dim {
   font-size: 14px;
-  font-weight: 600;
 }
 
-.profile-name-row {
+.profile-photo-actions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
 }
 
-.profile-name-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
+.profile-photo-actions .btn,
+.profile-field .btn {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* 계정 정보 — 이름표 · 값 · 버튼, 줄 사이 구분선 */
+.profile-fields {
+  gap: 0;
+  padding: 20px 24px 8px;
+}
+
+.profile-fields h2 {
+  margin-bottom: 8px;
+}
+
+/* 한 줄 — 이름표 | 값(편집 중엔 입력창) | 버튼. 편집 중 규칙 안내는 둘째 줄 */
+.profile-field {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.profile-field-label {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.profile-field-value {
+  line-height: 32px; /* 입력창 높이와 같게 — 변경을 눌러도 줄 높이가 그대로 */
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 입력창 — 앞 글자(@)를 테두리 안에. 높이는 버튼과 맞춘다 */
+.profile-input {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  font-size: 14px;
+  background: #fff;
 }
 
-.profile-name .dim,
-.profile > .dim {
-  font-size: 13px;
+.profile-input:focus-within {
+  border-color: var(--main);
+}
+
+/* 규칙에 맞지 않을 때 — 테두리도 오류 색 */
+.profile-input.invalid {
+  border-color: var(--red);
+}
+
+.profile-input .dim {
+  font-size: 15px;
+}
+
+.profile-input input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-size: 15px;
+}
+
+.profile-field-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+/* 오류 안내 — 규칙에 맞지 않을 때만, 입력창 아래 */
+.profile-field-hint {
+  grid-column: 2 / -1;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .profile-hero {
+    padding: 20px 16px;
+    gap: 16px;
+  }
+
+  .profile-avatar {
+    width: 80px;
+    height: 80px;
+    font-size: 32px;
+  }
+
+  .profile-who strong {
+    font-size: 19px;
+  }
+
+  .profile-fields {
+    padding: 16px 16px 4px;
+  }
 }

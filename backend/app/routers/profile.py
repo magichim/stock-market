@@ -1,8 +1,11 @@
-"""내 프로필 — 닉네임·아바타는 이 서비스가 관리한다 (users). 상태 변경(PATCH·PUT·DELETE)의 CSRF는 main.py 미들웨어(Origin 검사)가 막는다."""
+"""내 프로필 — 닉네임·아이디·아바타는 이 서비스가 관리한다 (users). 상태 변경(PATCH·PUT·DELETE)의 CSRF는 main.py 미들웨어(Origin 검사)가 막는다."""
+
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import avatars
@@ -58,6 +61,35 @@ async def update_profile(body: ProfileIn, user: CurrentUser = Depends(require_us
         profile = await _my_profile(session, user)
         profile.display_name = name
         await session.commit()
+        return _user(profile)
+
+
+# 아이디 — 영문 소문자·숫자·_ 3–20자
+USERNAME = re.compile(r"[a-z0-9_]{3,20}")
+
+
+class UsernameIn(BaseModel):
+    username: str
+
+
+@router.patch("/me/username")
+async def update_username(body: UsernameIn, user: CurrentUser = Depends(require_user)) -> dict:
+    """아이디 — stock 서비스 안에서만 바뀐다 (agisaja.com 로그인 아이디·JWT의 username은 그대로). 대문자는 소문자로 바꿔 받는다.
+
+    다른 사용자와 같으면(대소문자 무시) 409. 중복은 바꿀 때만 막는다 — 나중에 처음 들어온 predict-market 사용자는
+    받은 아이디 그대로 채워지므로(users._upsert) 누군가 바꿔 둔 아이디와 겹칠 수 있다.
+    """
+    name = body.username.strip().lower()
+    if not USERNAME.fullmatch(name):
+        raise HTTPException(400, "아이디는 영문 소문자·숫자·_ 3–20자로 입력해 주세요.")
+    async with SessionLocal() as session:
+        profile = await _my_profile(session, user)
+        if name != profile.username:
+            taken = await session.scalar(select(User.id).where(func.lower(User.username) == name, User.id != user.id).limit(1))
+            if taken is not None:
+                raise HTTPException(409, "이미 쓰고 있는 아이디입니다.")
+            profile.username = name
+            await session.commit()
         return _user(profile)
 
 

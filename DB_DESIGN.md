@@ -271,7 +271,7 @@ CREATE TABLE watchlists (
 
 ### users
 
-stock 프로필. `id`는 predict-market `users.id`. 행은 처음 필요할 때 만든다 — 로그인 후 `GET /api/me`, 리더보드에 처음 오를 때, 일 배치 (`users.ensure_users`). 그때 predict-market 값을 기본값으로 복사하고, 이후 프로필 값은 이 서비스가 관리한다 — 프로필 화면(`/profile`)에서 닉네임(`PATCH /api/me/profile`, 2–20자·중복 허용)과 아바타(`PUT`·`DELETE /api/me/avatar`)를 바꾼다.
+stock 프로필. `id`는 predict-market `users.id`. 행은 처음 필요할 때 만든다 — 로그인 후 `GET /api/me`, 리더보드에 처음 오를 때, 일 배치 (`users.ensure_users`). 그때 predict-market 값을 기본값으로 복사하고, 이후 프로필 값은 이 서비스가 관리한다 — 프로필 화면(`/profile`)에서 닉네임(`PATCH /api/me/profile`, 2–20자·중복 허용), 아이디(`PATCH /api/me/username`, 영문 소문자·숫자·_ 3–20자, 대소문자 무시 중복 불가 — 바꿀 때만 검사하므로 나중에 처음 채워지는 사용자의 predict-market 아이디와는 겹칠 수 있다. agisaja.com 로그인 아이디는 바뀌지 않는다)와 아바타(`PUT`·`DELETE /api/me/avatar`)를 바꾼다.
 
 아바타 파일은 `MEDIA_DIR/avatars/{user_id}-{임의 문자열}.{png|jpg|webp}`(기본 `backend/media`, git 제외)에 두고 `GET /api/avatars/{파일}`로 낸다. 형식은 파일 앞부분(매직 바이트)으로 판별해 PNG·JPEG·WebP만 받고, 업로드는 256KB까지다(브라우저가 256px 정사각형 JPEG로 줄여 올린다). 바꾸거나 지우면 이전 파일을 지운다. 처음 채울 때 predict-market 아바타가 `PREDICT_SITE_URL`·`INTERNAL_PREDICT_API_URL` 주소의 파일이면 받아 저장하고(2MB까지), 받지 못하면 predict-market의 전체 URL을 그대로 저장한다 (`avatars.import_avatar`). predict-market 조회가 실패하면 행을 만들지 않고 다음 요청에서 다시 채운다 (`/api/me`는 JWT의 id·username으로, 리더보드는 이름 없이 응답). 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
 
@@ -280,7 +280,7 @@ stock 프로필. `id`는 predict-market `users.id`. 행은 처음 필요할 때 
 ```sql
 CREATE TABLE users (
     id           BIGINT      PRIMARY KEY,           -- predict-market users.id (FK 없음)
-    username     TEXT        NOT NULL,              -- 첫 로그인 시 predict-market 값
+    username     TEXT        NOT NULL,              -- 첫 로그인 시 predict-market 값, 이후 프로필에서 변경
     display_name TEXT,                              -- 닉네임 — 첫 로그인 시 predict-market 값, 이후 프로필 화면에서 변경
     avatar_url   TEXT,                              -- /api/avatars/{파일}(이 서버) 또는 predict-market 전체 URL(가져오기 실패 시). NULL이면 닉네임 첫 글자
     ranked       BOOLEAN     NOT NULL DEFAULT TRUE, -- 리더보드 포함 여부 — predict-market 기준, 일 배치가 갱신

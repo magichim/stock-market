@@ -136,7 +136,8 @@ stock 백엔드 ── GET {INTERNAL_PREDICT_API_URL}/api/internal/users?ids=1,2
 
 ## 보안 주의
 
-- 프로필 변경(`PATCH /api/me/profile`, `PUT`·`DELETE /api/me/avatar`)은 로그인 사용자 본인 것만, CSRF는 Origin 검사 미들웨어로 막는다. 아바타는 매직 바이트로 PNG·JPEG·WebP만 받고(SVG 불가) `nosniff`·CSP `sandbox` 헤더로 낸다 (`DB_DESIGN.md` "6. 사용자")
+- 프로필 변경(`PATCH /api/me/profile`·`/api/me/username`, `PUT`·`DELETE /api/me/avatar`)은 로그인 사용자 본인 것만, CSRF는 Origin 검사 미들웨어로 막는다. 아바타는 매직 바이트로 PNG·JPEG·WebP만 받고(SVG 불가) `nosniff`·CSP `sandbox` 헤더로 낸다 (`DB_DESIGN.md` "6. 사용자")
+- 아이디 변경(`PATCH /api/me/username`)은 이 서비스의 `users.username`만 바꾼다. agisaja.com 로그인 아이디와 JWT의 `username`은 그대로다
 
 - `.agisaja.com` 아래 모든 서브도메인에 access 토큰이 전송된다. 신뢰할 수 없는 서브도메인을 만들지 않는다
 - `JWT_SECRET`은 코드나 저장소에 넣지 않는다. 환경변수로만 주입한다
