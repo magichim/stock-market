@@ -1,0 +1,57 @@
+/* 알림 레이어 — AlertLayer */
+
+.alert-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100; /* 헤더·모바일 하단 고정 매도/매수 바 위 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.alert-box {
+  width: 100%;
+  max-width: 360px;
+  padding: 20px;
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.alert-box h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 안내 목록 (예: 거래 시간) — 글머리 기호 • */
+.alert-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.alert-list li::before {
+  content: '•';
+  margin-right: 6px;
+  color: var(--text-dim);
+}
+
+.alert-box .btn {
+  margin-top: 4px;
+  padding: 11px 0;
+}

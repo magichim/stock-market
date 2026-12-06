@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { fetchStock, fetchTicks, fetchWatchlist, setWatched, type MarketStatus, type Stock, type Tick } from '../api'
 import { money, pct, trendClass } from '../format'
+import { AlertLayer } from './AlertLayer'
 import { LazyPriceChart } from './LazyPriceChart'
 import { StockActivity } from './StockActivity'
 import { StockLogo } from './StockLogo'
@@ -30,6 +31,43 @@ const marketLabel = ({ phase, next_change_at: at }: MarketStatus) =>
     holiday: '휴장일',
   })[phase]
 const isOpen = (m: MarketStatus) => m.phase === 'pre' || m.phase === 'regular' || m.phase === 'after'
+
+// 지금 주문할 수 없는 이유 — 장 상태(국내)에 맞춘 안내. 주문할 수 있으면(tradable) null
+// hours는 이 종목의 거래 시간 — 알림에서 목록으로 보여준다 (해외는 비움)
+type TradeBlock = { title: string; text: string; hours: string[] }
+function tradeBlock(stock: Stock): TradeBlock | null {
+  if (stock.tradable) return null
+  const m = stock.market_status
+  const title = '주문할 수 없는 시간입니다'
+  if (!m) return { title, text: '해외 장 거래 시간에만 주문할 수 있습니다.', hours: [] }
+  const nxt = stock.nxt_tradable
+  const start = nxt ? '08:00' : '09:00'
+  const hours = nxt
+    ? ['NXT 프리마켓 08:00–08:50', '정규장 09:00–15:30', 'NXT 애프터마켓 15:30–20:00']
+    : ['정규장 09:00–15:30']
+  switch (m.phase) {
+    case 'holiday':
+      return { title: '휴장일입니다', text: `오늘은 장이 열리지 않습니다. 다음 개장일 ${start}부터 주문할 수 있습니다.`, hours }
+    case 'closed': {
+      // 08:00 전이면 다음 변경 시각이 오늘, 20:00 뒤면 내일
+      const today = m.next_change_at !== null && kstDay(m.next_change_at) === kstDay(new Date().toISOString())
+      return today
+        ? { title: '장 시작 전입니다', text: `개장일 ${start}부터 주문할 수 있습니다.`, hours }
+        : { title: '장이 마감되었습니다', text: `다음 개장일 ${start}부터 주문할 수 있습니다.`, hours }
+    }
+    case 'gap':
+      return { title, text: `프리마켓 종료 후 정규장 시작(${hhmm(m.next_change_at)}) 전에는 주문할 수 없습니다.`, hours }
+    case 'pre':
+    case 'after':
+      return {
+        title: 'NXT 미거래 종목입니다',
+        text: `NXT ${m.phase === 'pre' ? '프리마켓' : '애프터마켓'}에는 NXT 거래 종목만 주문할 수 있습니다.`,
+        hours,
+      }
+    default:
+      return { title, text: '지금은 주문할 수 없습니다.', hours }
+  }
+}
 
 // ready(첫 응답) 전 자리 표시 — 실제 화면과 같은 배치의 글자 없는 회색 막대 (요약·매도/매수·차트)
 function StockDetailSkeleton() {
@@ -157,9 +195,13 @@ export function StockDetailView({
     }
   }
 
-  // 매수·매도 — 주문 동작은 아직 연결하지 않는다
-  const handleBuy = () => {}
-  const handleSell = () => {}
+  // 매수·매도 — 장 상태상 주문할 수 없으면 이유를 알림 레이어로 띄운다. 주문 동작은 아직 연결하지 않는다
+  const [tradeAlert, setTradeAlert] = useState<TradeBlock | null>(null)
+  const closeAlert = useCallback(() => setTradeAlert(null), [])
+  const handleTrade = () => {
+    const block = data?.symbol === symbol ? tradeBlock(data.stock) : null
+    if (block) setTradeAlert(block)
+  }
 
   // 장 구간이 바뀌는 시각에 상세를 다시 받는다 — SSE는 수집 회차에만 오므로 경계(예: 15:30)가 회차가 아니면 표시가 남는다.
   // 경계 1초 뒤에 받고, 이미 지났는데 서버가 같은 시각을 주면(기기 시계가 빠름) 30초 뒤 다시 받는다
@@ -240,14 +282,29 @@ export function StockDetailView({
         {status && <p className={status.alert ? 'stock-status alert' : 'stock-status'}>{status.text}</p>}
         {/* PC는 요약 패널 맨 아래, 모바일은 화면 하단에 고정 (stock-detail.css) */}
         <div className="trade-actions">
-          <button className="btn btn-sell" disabled={blocked} onClick={handleSell}>
+          <button className="btn btn-sell" disabled={blocked} onClick={handleTrade}>
             매도
           </button>
-          <button className="btn btn-buy" disabled={blocked} onClick={handleBuy}>
+          <button className="btn btn-buy" disabled={blocked} onClick={handleTrade}>
             매수
           </button>
         </div>
       </section>
+      {tradeAlert && (
+        <AlertLayer title={tradeAlert.title} onClose={closeAlert}>
+          <p>{tradeAlert.text}</p>
+          {tradeAlert.hours.length > 0 && (
+            <>
+              <p className="dim">거래 시간</p>
+              <ul className="alert-list">
+                {tradeAlert.hours.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </AlertLayer>
+      )}
       {/* 오른쪽 2/3 — 최근 2일 가격 차트. 틱을 받기 전에는 같은 높이의 빈 영역 */}
       <section className="panel stock-detail-main">
         {chartTicks === null ? (
