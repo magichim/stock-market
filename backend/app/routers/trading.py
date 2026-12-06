@@ -49,8 +49,12 @@ async def get_account(event: str | None = None, user: CurrentUser = Depends(requ
 
 @router.get("/account/trades")
 async def get_trades(
-    event: str | None = None, limit: int = Query(50, ge=1, le=200), user: CurrentUser = Depends(require_user)
+    event: str | None = None,
+    symbol: str | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    user: CurrentUser = Depends(require_user),
 ) -> list[dict]:
+    """최근 체결 내역 — symbol을 주면 그 종목만 (종목 상세의 최근 거래)."""
     async with SessionLocal() as session:
         ev = await find_event(session, event)
         rows = await session.execute(
@@ -58,6 +62,7 @@ async def get_trades(
             .join(Stock, Stock.id == Trade.stock_id)
             .join(Account, Account.id == Trade.account_id)
             .where(Account.user_id == user.id, Account.event_id == ev.id if ev else Account.event_id.is_(None))
+            .where(*([Stock.symbol == symbol] if symbol else []))
             .order_by(Trade.executed_at.desc())
             .limit(limit)
         )

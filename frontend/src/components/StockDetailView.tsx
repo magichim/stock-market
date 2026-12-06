@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { fetchStock, fetchTicks, fetchWatchlist, setWatched, type MarketStatus, type Stock, type Tick } from '../api'
 import { money, pct, trendClass } from '../format'
 import { LazyPriceChart } from './LazyPriceChart'
+import { StockActivity } from './StockActivity'
 import { StockLogo } from './StockLogo'
 import { WatchToggle } from './WatchToggle'
 
@@ -62,7 +63,17 @@ function StockDetailSkeleton() {
 // 종목 상세 (/stocks/{symbol}) — PC는 왼쪽 1/3에 현재가·전일 대비, 오른쪽 2/3에 최근 2일 가격 차트. 모바일은 요약이 위.
 // 처음에 상세·틱을 한 번 받고, 이후에는 수집 회차마다 서버가 보내는 값(SSE)으로 갱신한다.
 // 로그인하면 이름 오른쪽에 관심 종목 토글(별)을 보여준다
-export function StockDetailView({ symbol, loggedIn }: { symbol: string; loggedIn: boolean }) {
+export function StockDetailView({
+  symbol,
+  loggedIn,
+  event,
+  accountName,
+}: {
+  symbol: string
+  loggedIn: boolean
+  event?: string // 화면 위에서 고른 계좌 — 없으면 기본 계좌
+  accountName: string
+}) {
   // 어느 종목의 것인지 함께 둔다 — 다른 종목으로 바뀐 직후에는 아무것도 그리지 않는다
   const [data, setData] = useState<{ symbol: string; stock: Stock } | null>(null)
   const [message, setMessage] = useState('')
@@ -246,13 +257,18 @@ export function StockDetailView({ symbol, loggedIn }: { symbol: string; loggedIn
         ) : chartTicks.length === 0 ? (
           <p className="dim">가격 기록이 없습니다.</p>
         ) : (
-          <LazyPriceChart
-            ticks={chartTicks}
-            currency={stock.currency}
-            live={stock.tradable}
-          />
+          <LazyPriceChart ticks={chartTicks} currency={stock.currency} live={stock.tradable} />
         )}
       </section>
+      {/* 내 보유·최근 거래 — PC는 왼쪽 요약 아래, 모바일은 차트 아래 */}
+      <StockActivity
+        symbol={stock.symbol}
+        loggedIn={loggedIn}
+        event={event}
+        accountName={accountName}
+        price={stock.price}
+        currency={stock.currency}
+      />
     </div>
   )
 }

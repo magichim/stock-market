@@ -184,7 +184,15 @@ export const setWatched = async (symbol: string, watched: boolean) =>
   )
 export const fetchEvents = async () => json<StockEvent[]>(await send('/api/events'))
 export const fetchAccount = async (event?: string) => json<Account>(await send(`/api/account${eventQuery(event)}`))
-export const fetchTrades = async (event?: string) => json<Trade[]>(await send(`/api/account/trades${eventQuery(event)}`))
+// 체결 내역 — symbol을 주면 그 종목만, limit개까지 (서버 기본 50)
+export const fetchTrades = async (event?: string, { symbol, limit }: { symbol?: string; limit?: number } = {}) => {
+  const query = new URLSearchParams()
+  if (event) query.set('event', event)
+  if (symbol) query.set('symbol', symbol)
+  if (limit) query.set('limit', String(limit))
+  const qs = query.toString()
+  return json<Trade[]>(await send(`/api/account/trades${qs ? `?${qs}` : ''}`))
+}
 export const fetchLeaderboard = async (query: string) => json<RankEntry[]>(await send(`/api/leaderboard?${query}`))
 
 // 시장가 주문 — 최신가로 즉시 전량 체결된다

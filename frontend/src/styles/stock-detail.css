@@ -1,9 +1,25 @@
-/* 종목 상세 (StockDetailView) — PC는 왼쪽 1/3 요약 + 오른쪽 2/3(비움), 모바일은 요약이 위 */
+/* 종목 상세 (StockDetailView) — PC는 왼쪽 1/3에 요약·내 보유, 오른쪽 2/3에 차트. 모바일은 요약 → 차트 → 내 보유 */
 .stock-detail {
   display: grid;
   grid-template-columns: 1fr 2fr;
+  grid-template-areas:
+    'summary chart'
+    'mine chart';
+  grid-template-rows: auto 1fr;
   gap: 16px;
   align-items: start;
+}
+
+.stock-summary {
+  grid-area: summary;
+}
+
+.stock-detail-main {
+  grid-area: chart;
+}
+
+.stock-mine {
+  grid-area: mine;
 }
 
 .stock-summary-head {
@@ -155,10 +171,83 @@
   margin: 0;
 }
 
+/* 내 보유·최근 거래 (StockActivity) */
+.stock-mine-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stock-mine-head + .stock-mine-head,
+.stock-mine-holding + .stock-mine-head,
+.stock-mine > p + .stock-mine-head {
+  margin-top: 8px;
+}
+
+.stock-mine-holding {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.stock-mine-holding dt {
+  color: var(--text-dim);
+}
+
+.stock-mine-holding dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-mine-trades {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.stock-mine-trades li {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+.stock-mine-trades li > span:nth-child(2) {
+  font-weight: 700;
+}
+
+/* 매도 실현손익 — 체결 줄 오른쪽 끝, 한 칸 아래 */
+.stock-mine-pnl {
+  display: block;
+  font-size: 12px;
+}
+
+.stock-mine-login {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stock-mine .btn {
+  align-self: flex-start;
+}
+
 @media (max-width: 768px) {
   /* 하단 고정 바(.trade-actions)에 가려지지 않게 아래 여백을 둔다 */
   .stock-detail {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      'summary'
+      'chart'
+      'mine';
+    grid-template-rows: none;
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
 

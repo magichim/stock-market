@@ -110,7 +110,14 @@ export function App() {
           </div>
         )}
 
-        {symbol && <StockDetailView symbol={symbol} loggedIn={!!user} />}
+        {symbol && (
+          <StockDetailView
+            symbol={symbol}
+            loggedIn={!!user}
+            event={event || undefined}
+            accountName={events.find((e) => e.slug === event)?.title ?? '기본 계좌'}
+          />
+        )}
         {!symbol && tab === 'home' && <HomeView />}
         {/* 로그인 확인이 끝난 뒤 그린다 — 확인 중에 비로그인 모양으로 그렸다가 별이 생기며 밀리지 않게 */}
         {!symbol && tab === 'domestic' && !loading && (
