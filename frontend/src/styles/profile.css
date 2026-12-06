@@ -1,0 +1,68 @@
+/* 내 프로필 (ProfileView) */
+.profile {
+  max-width: 560px;
+}
+
+.profile-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* 헤더 아바타(.header-avatar)와 같은 모양, 크게 */
+.profile-avatar {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--main);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-name label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.profile-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-name-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.profile-name .dim,
+.profile > .dim {
+  font-size: 13px;
+}

@@ -44,4 +44,4 @@ async def leaderboard(
                 start = date(y, m, 1)
                 end = date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)
             rows = await ranking(session, start=start, end=end, ongoing=today < end, limit=limit)
-    return await with_users(rows)
+        return await with_users(session, rows)

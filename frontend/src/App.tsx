@@ -4,17 +4,19 @@ import { AccountView } from './components/AccountView'
 import { Header } from './components/Header'
 import { HomeView } from './components/HomeView'
 import { LeaderboardView } from './components/LeaderboardView'
+import { ProfileView } from './components/ProfileView'
 import { StockDetailView } from './components/StockDetailView'
 import { StocksView } from './components/StocksView'
 
 // 화면 — 메인(/)은 주요 지수, 종목은 국내·해외를 URL로 나눈다
-export type Tab = 'home' | 'domestic' | 'overseas' | 'account' | 'leaderboard'
+export type Tab = 'home' | 'domestic' | 'overseas' | 'account' | 'leaderboard' | 'profile'
 const PATHS: Record<Tab, string> = {
   home: '/',
   domestic: '/domestic',
   overseas: '/overseas',
   account: '/account',
   leaderboard: '/leaderboard',
+  profile: '/profile',
 }
 // 종목 상세 — /stocks/{symbol}. 헤더에서는 국내 탭이 켜진다 (해외는 준비 중)
 const STOCK_PATH = /^\/stocks\/([^/]+)$/
@@ -97,7 +99,7 @@ export function App() {
       />
 
       <main className="main">
-        {user && events.length > 0 && tab !== 'leaderboard' && (
+        {user && events.length > 0 && tab !== 'leaderboard' && tab !== 'profile' && (
           <div className="account-select">
             <select value={event} onChange={(e) => setEvent(e.target.value)}>
               <option value="">기본 계좌</option>
@@ -134,6 +136,10 @@ export function App() {
           tab === 'account' &&
           (user ? <AccountView event={event || undefined} /> : <p className="dim">로그인하면 내 계좌를 볼 수 있습니다.</p>)}
         {!symbol && tab === 'leaderboard' && <LeaderboardView events={events} />}
+        {!symbol &&
+          tab === 'profile' &&
+          !loading &&
+          (user ? <ProfileView user={user} onChange={setUser} /> : <p className="dim">로그인하면 프로필을 바꿀 수 있습니다.</p>)}
       </main>
     </div>
   )

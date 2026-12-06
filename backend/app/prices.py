@@ -42,7 +42,7 @@ from .models import FxRate, PriceTick, Stock, StockClose
 from .price_hub import channel
 from .stock_view import close_price, stock_json
 from .seed import MARKET_COUNTRY, MARKET_CURRENCY
-from .users import purge_deleted_users
+from .users import sync_users
 
 log = logging.getLogger(__name__)
 
@@ -326,7 +326,7 @@ async def run_collector(redis: Redis) -> None:
                     await refresh_realtime(session, redis)
                     await publish_prices(session, redis, collected)
             if is_after_close(now):
-                await _once_per_day(redis, "purge", now.date(), purge_deleted_users)
+                await _once_per_day(redis, "purge", now.date(), sync_users)
                 await _once_per_day(redis, "snapshot", now.date(), lambda s: snapshot_equity(s, now.date()))
         except Exception:
             log.exception("price collector failed")

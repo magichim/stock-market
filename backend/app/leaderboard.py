@@ -1,20 +1,15 @@
 """수익률 리더보드 (DB_DESIGN.md "리더보드 계산"). 실시간은 수집 직후 Redis ZSET에 캐시한다.
 
-순위는 이 서비스 DB에서 user_id로 매기고, 표시 정보는 predict-market 내부 API에서 받아 합친다 (with_users).
+순위는 이 서비스 DB에서 user_id로 매기고, 표시 정보는 stock 프로필(users)에서 붙인다 (with_users).
 """
 
-import logging
 from datetime import date
-
-import httpx
 
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .users import fetch_users
-
-log = logging.getLogger(__name__)
+from .users import ensure_users
 
 REALTIME_KEY = "stock:lb:realtime"
 FAR_PAST, FAR_FUTURE = date(1970, 1, 1), date(9999, 12, 31)
@@ -87,26 +82,22 @@ async def realtime_ranking(session: AsyncSession, redis: Redis, limit: int) -> l
     return [(int(uid), score) for uid, score in await redis.zrevrange(REALTIME_KEY, 0, limit - 1, withscores=True)]
 
 
-async def with_users(rows: list[tuple[int, float]]) -> list[dict]:
-    """predict-market 프로필을 붙인다. 봇·게스트·admin(ranked=false)과 아직 정리되지 않은 탈퇴 사용자는 뺀다.
+async def with_users(session: AsyncSession, rows: list[tuple[int, float]]) -> list[dict]:
+    """stock 프로필을 붙인다. 봇·게스트·admin(ranked=false)과 아직 정리되지 않은 탈퇴 사용자는 뺀다.
 
-    프로필 API가 실패하면 순위는 그대로 두고 이름만 비워 내린다.
+    프로필이 아직 없는 사용자는 predict-market 정보로 채운다. 그 조회가 실패하면 순위는 그대로 두고 이름만 비워 내린다.
     """
-    try:
-        users = await fetch_users([uid for uid, _ in rows])
-    except httpx.HTTPError:
-        log.exception("user profile lookup failed")
-        users = None
+    users, unknown = await ensure_users(session, [uid for uid, _ in rows])
     result = []
     for uid, rate in rows:
-        u = users.get(uid) if users is not None else {}
-        if u is None or u.get("ranked") is False:
+        u = users.get(uid)
+        if u is None and uid not in unknown or u is not None and not u.ranked:
             continue
         result.append(
             {
-                "username": u.get("username"),
-                "display_name": u.get("display_name"),
-                "avatar_url": u.get("avatar_url"),
+                "username": u.username if u else None,
+                "display_name": u.display_name if u else None,
+                "avatar_url": u.avatar_url if u else None,
                 "return_rate": rate,
             }
         )

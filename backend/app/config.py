@@ -18,8 +18,12 @@ class Settings(BaseSettings):
     access_cookie: str = "__Secure-at"
     # predict-market 백엔드 주소 — 사용자 프로필을 내부 API(/api/internal/users)로 조회한다 (AUTH.md). 로컬은 http://localhost:8000
     internal_predict_api_url: str = "https://agisaja.com"
+    # predict-market 사이트 주소 — 첫 프로필의 아바타 파일은 이 주소나 INTERNAL_PREDICT_API_URL의 것만 받아 온다. 로컬은 http://localhost:5173
+    predict_site_url: str = "https://agisaja.com"
     # 내부 API Bearer 토큰 — predict-market INTERNAL_API_TOKEN과 같은 값 (필수)
     internal_api_token: str
+    # 업로드 파일(아바타) 저장 위치 — 기본 backend/media (git 제외). 운영은 배포로 지워지지 않는 경로로
+    media_dir: Path = Path(__file__).resolve().parent.parent / "media"
     # 이 서비스 주소 — CSRF Origin 검사에 쓴다
     site_url: str = "https://stock.agisaja.com"
 

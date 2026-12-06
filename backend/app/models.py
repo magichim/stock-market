@@ -1,4 +1,4 @@
-"""DB_DESIGN.md의 스키마 (이 서비스 전용 DB). users는 predict-market DB에 있어 FK 없이 id만 저장한다."""
+"""DB_DESIGN.md의 스키마 (이 서비스 전용 DB). user_id는 predict-market users.id — 계정은 predict-market 소유라 FK 없이 id만 저장한다."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -103,6 +103,22 @@ class Event(Base):
     start_date: Mapped[date] = mapped_column(Date)  # KST
     end_date: Mapped[date] = mapped_column(Date)  # KST, 포함
     published: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    created_at: Mapped[datetime] = _now()
+
+
+class User(Base):
+    """stock 프로필 — id는 predict-market users.id. 처음 필요할 때 predict-market 정보로 한 번 채우고 그 뒤로는 이 서비스가 관리한다.
+
+    ranked(봇·게스트·admin이면 false)와 존재 여부(탈퇴)만 하루 한 번 predict-market에 맞춘다 (users.py).
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    username: Mapped[str] = mapped_column(Text)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    avatar_url: Mapped[str | None] = mapped_column(Text)
+    ranked: Mapped[bool] = mapped_column(Boolean, server_default="true")  # 리더보드에 넣을지 — predict-market이 정한다
     created_at: Mapped[datetime] = _now()
 
 

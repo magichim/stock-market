@@ -1,7 +1,7 @@
 // 로그인·refresh·로그아웃은 agisaja.com이 처리한다 (AUTH.md). 이 앱은 공유된 access 쿠키로 자기 API만 호출한다
 export const AUTH_ORIGIN = import.meta.env.VITE_AUTH_ORIGIN || 'https://agisaja.com'
 
-// display_name·avatar_url은 predict-market 프로필 — 조회에 실패하면 null
+// display_name·avatar_url은 stock 프로필 — 첫 로그인 때 predict-market 값으로 채우고 이후 프로필 화면에서 바꾼다. 비어 있거나 채우지 못하면 null
 export interface User {
   id: number
   username: string
@@ -208,6 +208,19 @@ export async function placeTrade(body: { symbol: string; side: 'buy' | 'sell'; q
 
 // 로그인은 agisaja.com 로그인 페이지에서 하고 ?next=로 이 페이지에 돌아온다
 export const loginUrl = () => `${AUTH_ORIGIN}/login?next=${encodeURIComponent(window.location.href)}`
+
+// 프로필 — 닉네임 2–20자. 아바타는 이미지 파일 그대로 본문에 (PNG·JPEG·WebP, 256KB 이하)
+export const updateProfile = async (display_name: string) =>
+  json<User>(
+    await send('/api/me/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ display_name }),
+    }),
+  )
+export const uploadAvatar = async (image: Blob) =>
+  json<User>(await send('/api/me/avatar', { method: 'PUT', headers: { 'Content-Type': image.type }, body: image }))
+export const deleteAvatar = async () => json<User>(await send('/api/me/avatar', { method: 'DELETE' }))
 
 // agisaja.com에서 로그아웃해야 refresh 토큰까지 폐기되고 두 도메인이 함께 로그아웃된다
 export async function logout(): Promise<void> {

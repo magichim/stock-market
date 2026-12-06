@@ -4,6 +4,8 @@ SERVICE_PLAN.md를 구체화한 스키마. 정해진 주기마다 증권거래�
 
 ```
 [predict-market API]                 [stock_market DB — 이 서비스 전용]
+GET /api/internal/users ··첫 1회·····▶ users (stock 프로필 — 이후 이 서비스가 관리)
+                                        ┊ user_id (FK 없음)
 GET /api/internal/users ··user_id··▶ accounts ──┬── holdings ──▶ stocks ◀── price_ticks
                   (FK 없음, 앱에서 합침)   ▲     ├── trades ─────▶   ▲            ▲
                                           │     │                   └─ tick_id ─┘
@@ -22,15 +24,15 @@ GET /api/internal/users ··user_id··▶ watchlists ──▶ stocks   (관심
 - **기준 통화는 KRW** — 시작 자금(`initial_cash`), 평가액, 수익률, 스냅샷은 모두 KRW 환산이다. 환율(`fx_rates.rate`)은 1 통화 단위당 KRW이고 KRW는 1로 고정.
 - 따라서 수익률에는 주가 변동과 환율 변동이 함께 반영된다.
 
-## 0. predict-market과의 관계 — 사용자는 API로만
+## 0. predict-market과의 관계 — 인증은 predict-market, 프로필은 이 서비스
 
 - 데이터는 **이 서비스 전용 DB**(`stock_market`, `DATABASE_URL`)에 둔다. predict-market DB에는 접속하지 않는다.
-- 사용자는 predict-market이 소유한다. 로그인은 agisaja.com이 처리하고 이 서비스는 access JWT의 `sub`(= predict-market `users.id`)만 신뢰한다 (AUTH.md). `accounts.user_id`는 이 id를 저장하며 **FK가 없다**.
-- 다른 사용자의 표시 정보(리더보드)는 predict-market 내부 API `GET /api/internal/users?ids=1,2,3`(서버 간 Bearer 토큰, AUTH.md "서버 간 내부 API")으로 받는다. 응답: `{id, username, display_name, avatar_url, animal, ranked}`.
-  - `ranked=false`(봇·게스트·admin)는 리더보드에서 뺀다 — 제외 기준은 predict-market이 한 곳에서 정한다.
-  - `avatar_url`은 업로드 이미지의 절대 URL, `animal`은 기본 동물 아바타 키.
-  - 리더보드 요청마다 그 순위의 id를 한 번에 조회한다 (`users.fetch_users`, 캐시 없음). API가 실패하면 순위는 그대로 두고 이름만 비워 내린다.
-- 탈퇴 정리: predict-market에서 사용자가 삭제되면(탈퇴, 게스트 병합) 장 마감 후 하루 한 번 배치(`users.purge_deleted_users`)가 같은 API로 존재 여부를 확인해(응답에 없는 id = 삭제) 그 사용자의 계좌를 지운다 (보유·거래·스냅샷은 CASCADE). 그 전까지 리더보드에서는 응답에 없는 사용자를 뺀다. API 설정이 잘못돼 절반 넘게 없어 보이면 지우지 않고 경고만 남긴다.
+- 계정은 predict-market이 소유한다. 로그인은 agisaja.com이 처리하고 이 서비스는 access JWT의 `sub`(= predict-market `users.id`)만 신뢰한다 (AUTH.md). `users.id`·`accounts.user_id`·`watchlists.user_id`는 이 id를 저장하며 predict-market DB로의 **FK가 없다**.
+- 프로필(닉네임·아바타)은 이 서비스의 `users`에 따로 둔다 (아래 "6. 사용자"). 처음 필요할 때 predict-market 내부 API `GET /api/internal/users?ids=1,2,3`(서버 간 Bearer 토큰, AUTH.md "서버 간 내부 API")으로 받은 값으로 한 번 채우고, 그 뒤로는 이 DB만 읽는다. 응답: `{id, username, display_name, avatar_url, animal, ranked}` (`animal`은 쓰지 않는다).
+  - `ranked=false`(봇·게스트·admin)는 리더보드에서 뺀다 — 제외 기준은 predict-market이 정하고, 하루 한 번 배치가 `users.ranked`에 맞춘다.
+- 일 배치(`users.sync_users`, 장 마감 후 하루 한 번): 계좌·관심 종목·프로필이 있는 id를 같은 API로 조회해
+  - `ranked`를 갱신하고 프로필이 없는 사용자는 채운다. 이미 있는 프로필 값(닉네임·아바타)은 덮어쓰지 않는다.
+  - 응답에 없는 id(탈퇴, 게스트 병합)는 프로필·계좌·관심 종목을 지운다 (보유·거래·스냅샷은 계좌 CASCADE). 그 전까지 리더보드는 predict-market에 없는 사용자를 뺀다. API 설정이 잘못돼 절반 넘게 없어 보이면 아무것도 바꾸지 않고 경고만 남긴다.
 
 테이블 생성은 predict-market과 같이 앱 시작 시 `create_all`(멱등)로 한다 — 없는 테이블만 만든다. 기존 테이블의 컬럼·인덱스·제약 변경은 `app/db.py`의 `SCHEMA_PATCHES`에 멱등 SQL로 덧붙여 시작 시 함께 적용한다. DB가 없으면 그 전에 같은 계정으로 `CREATE DATABASE`를 실행한다 (`db.ensure_database`, 계정에 CREATEDB 권한 필요). 운영처럼 앱 계정에 CREATEDB를 주지 않는 환경은 DB를 미리 만들어 둔다 (`createdb -O dev stock_market`).
 
@@ -254,7 +256,7 @@ CREATE TABLE equity_snapshots (
 
 ### watchlists
 
-사용자별 관심 종목. 계좌(기본·이벤트)와 무관하게 사용자 단위로 둔다. 종목 목록 화면의 정사각형 토글이 `PUT`·`DELETE /api/watchlist/{symbol}`로 넣고 빼며, `GET /api/watchlist`가 추가한 순서대로 종목 코드를 준다. 탈퇴 사용자는 계좌와 함께 `purge_deleted_users`가 지운다. 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
+사용자별 관심 종목. 계좌(기본·이벤트)와 무관하게 사용자 단위로 둔다. 종목 목록 화면의 정사각형 토글이 `PUT`·`DELETE /api/watchlist/{symbol}`로 넣고 빼며, `GET /api/watchlist`가 추가한 순서대로 종목 코드를 준다. 탈퇴 사용자는 계좌와 함께 `sync_users`가 지운다. 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
 
 ```sql
 CREATE TABLE watchlists (
@@ -262,6 +264,25 @@ CREATE TABLE watchlists (
     stock_id   BIGINT      NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, stock_id)
+);
+```
+
+## 6. 사용자
+
+### users
+
+stock 프로필. `id`는 predict-market `users.id`. 행은 처음 필요할 때 만든다 — 로그인 후 `GET /api/me`, 리더보드에 처음 오를 때, 일 배치 (`users.ensure_users`). 그때 predict-market 값을 기본값으로 복사하고, 이후 프로필 값은 이 서비스가 관리한다 — 프로필 화면(`/profile`)에서 닉네임(`PATCH /api/me/profile`, 2–20자·중복 허용)과 아바타(`PUT`·`DELETE /api/me/avatar`)를 바꾼다.
+
+아바타 파일은 `MEDIA_DIR/avatars/{user_id}-{임의 문자열}.{png|jpg|webp}`(기본 `backend/media`, git 제외)에 두고 `GET /api/avatars/{파일}`로 낸다. 형식은 파일 앞부분(매직 바이트)으로 판별해 PNG·JPEG·WebP만 받고, 업로드는 256KB까지다(브라우저가 256px 정사각형 JPEG로 줄여 올린다). 바꾸거나 지우면 이전 파일을 지운다. 처음 채울 때 predict-market 아바타가 `PREDICT_SITE_URL`·`INTERNAL_PREDICT_API_URL` 주소의 파일이면 받아 저장하고(2MB까지), 받지 못하면 predict-market의 전체 URL을 그대로 저장한다 (`avatars.import_avatar`). predict-market 조회가 실패하면 행을 만들지 않고 다음 요청에서 다시 채운다 (`/api/me`는 JWT의 id·username으로, 리더보드는 이름 없이 응답). 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
+
+```sql
+CREATE TABLE users (
+    id           BIGINT      PRIMARY KEY,           -- predict-market users.id (FK 없음)
+    username     TEXT        NOT NULL,              -- 첫 로그인 시 predict-market 값
+    display_name TEXT,                              -- 닉네임 — 첫 로그인 시 predict-market 값, 이후 프로필 화면에서 변경
+    avatar_url   TEXT,                              -- /api/avatars/{파일}(이 서버) 또는 predict-market 전체 URL(가져오기 실패 시). NULL이면 닉네임 첫 글자
+    ranked       BOOLEAN     NOT NULL DEFAULT TRUE, -- 리더보드 포함 여부 — predict-market 기준, 일 배치가 갱신
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
 
@@ -274,7 +295,7 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | `stock:lb:realtime` | ZSET | 실시간 리더보드. member = user_id, score = 누적 수익률. 수집 직후 임시 키에 만들어 `RENAME`으로 원자 교체 |
 | `stock:prices:{종목코드}` | pub/sub 채널 (종목별) | 종목 상세 실시간 갱신(SSE). 수집 회차마다 수집기가 종목마다 상세 API와 같은 값을 발행한다 (`prices.publish_prices`). 워커마다 구독 연결 1개(`price_hub.PriceHub`)로 지금 보고 있는 종목 채널만 구독해 SSE 연결들에 나눠 준다. 저장되지 않는다 (`redis-nginx.md`) |
 | `stock:lock:collect` | STRING (NX, EX 주기−1초) | 워커가 여러 개여도(uvicorn `--workers 2`) 한 주기에 한 워커만 가격을 수집 |
-| `stock:lock:purge:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 탈퇴 사용자 정리를 하루 한 번만 (실패 시 키 삭제 후 재시도) |
+| `stock:lock:purge:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 사용자 동기화(`ranked`)·탈퇴 정리를 하루 한 번만 (실패 시 키 삭제 후 재시도) |
 | `stock:lock:snapshot:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 장 마감 스냅샷을 하루 한 번만 (실패 시 키 삭제 후 재시도) |
 | `stock:lock:close:{YYYY-MM-DD}` | STRING (NX, EX 2일) | 국내 종목 종가(`stock_closes`) 기록(15:30:00)을 하루 한 번만. 15:30이 수집 회차와 겹치면 수집 루프가 기록에 성공한 뒤 설정하고, 없으면 그날 다음 회차가 다시 기록한다 |
 | `stock:lock:nxt:{YYYY-MM-DD}` | STRING (NX, EX 2일) | NXT 거래 종목 여부(`stocks.nxt_tradable`)·거래정지 여부(`stocks.trading_halted`) 갱신을 하루 한 번만 (실패 시 키 삭제 후 재시도) |
@@ -284,8 +305,8 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | 결정 | 이유 |
 | --- | --- |
 | 데이터는 전용 DB, predict-market DB에는 접속하지 않음 | 부하·백업·복구·스키마 변경을 predict-market과 독립. 가격 틱이 쌓여도 predict-market에 영향 없음 |
-| 사용자 프로필은 predict-market 내부 API로 매번 조회 (캐시 없음) | users 스키마·리더보드 제외 기준·아바타 규칙을 predict-market이 소유. DB 접속 정보 없이 토큰 하나로 접근 |
-| `accounts.user_id` FK 없음 + 일 배치 정리 | 다른 서비스라 FK·CASCADE가 불가능. 정리 전까지는 표시 단계에서 탈퇴 사용자를 거른다 |
+| 인증은 predict-market, 프로필은 이 서비스 `users` (첫 로그인 때 predict-market 값으로 채움) | `/api/me`·리더보드가 요청마다 predict-market을 부르지 않는다 (속도·장애 격리). 계정·제외 기준(`ranked`)·탈퇴는 predict-market이 정하고 일 배치로 맞춘다 |
+| `user_id` FK 없음 + 일 배치 정리 | 다른 서비스라 FK·CASCADE가 불가능. 정리 전까지는 표시 단계에서 탈퇴 사용자를 거른다 |
 | 오더북·주문 테이블 없음, `trades`만 | 주문은 최신가로 즉시 전량 체결 — 주문 = 체결 |
 | `stocks.last_price` 캐시 | 체결·평가액·리더보드 계산을 종목 수만큼의 조인으로 끝낸다 |
 | 금액·가격 `NUMERIC` | 부동소수 오차 없이 현금·평단 계산 |

@@ -113,15 +113,15 @@ localhost 쿠키는 포트를 구분하지 않으므로 `COOKIE_DOMAIN` 없이�
 
 ## 서버 간 내부 API
 
-리더보드에 다른 사용자의 표시 정보가 필요하고 탈퇴 정리는 사용자 요청과 무관한 배치라, 사용자 JWT 대신 **서버 간 Bearer 토큰**으로 predict-market API를 호출한다. 이 서비스는 predict-market DB에 접속하지 않는다.
+인증(JWT 검증)만 predict-market 기준을 따르고, 프로필(닉네임·아바타)은 이 서비스 DB의 `users`에 따로 둔다 (`DB_DESIGN.md` "6. 사용자"). 프로필이 없는 사용자의 기본값과 계정 상태(`ranked`, 탈퇴)는 **서버 간 Bearer 토큰**으로 predict-market API에서 받는다. 사용자 요청과 무관한 배치에서도 부르기 때문에 사용자 JWT를 쓰지 않는다. 이 서비스는 predict-market DB에 접속하지 않는다.
 
-JWT에는 id·username만 있어 닉네임·아바타는 이 API로 받는다. 인증(JWT 검증) 자체는 이 API를 쓰지 않는다.
+평소 `/api/me`·리더보드는 이 서비스 DB만 읽는다. 아래 경우에만 이 API를 호출한다.
 
 | 호출 위치 | 용도 |
 | --- | --- |
-| `GET /api/me` | 내 닉네임·아바타 (실패해도 JWT의 id·username으로 로그인 상태 유지) |
-| 리더보드 | 순위에 든 사용자들의 표시 정보, 봇·게스트·admin 제외 |
-| 탈퇴 정리 배치 | 장 마감 후 하루 1회, 응답에 없는 id의 계좌 삭제 |
+| `GET /api/me` | 첫 로그인 — 프로필이 없으면 predict-market 값으로 채운다 (실패해도 JWT의 id·username으로 로그인 상태 유지, 다음 요청에서 다시 채움). 아바타는 파일을 받아 이 서버에 저장하고, 못 받으면 URL을 그대로 둔다 — 파일 요청에는 내부 API 토큰을 싣지 않는다 |
+| 리더보드 | 순위에 처음 오른 사용자의 프로필을 채운다 (실패하면 이름 없이 응답) |
+| 일 배치 (`users.sync_users`) | 장 마감 후 하루 1회 — `ranked`(봇·게스트·admin 제외) 갱신, 응답에 없는 id의 프로필·계좌·관심 종목 삭제. 이미 있는 프로필 값은 덮어쓰지 않는다 |
 
 ```
 stock 백엔드 ── GET {INTERNAL_PREDICT_API_URL}/api/internal/users?ids=1,2,3 ──▶ agisaja.com 백엔드
@@ -135,6 +135,8 @@ stock 백엔드 ── GET {INTERNAL_PREDICT_API_URL}/api/internal/users?ids=1,2
 - 브라우저는 이 API를 호출하지 않는다. 토큰을 프론트 코드·빌드 환경변수에 넣지 않는다
 
 ## 보안 주의
+
+- 프로필 변경(`PATCH /api/me/profile`, `PUT`·`DELETE /api/me/avatar`)은 로그인 사용자 본인 것만, CSRF는 Origin 검사 미들웨어로 막는다. 아바타는 매직 바이트로 PNG·JPEG·WebP만 받고(SVG 불가) `nosniff`·CSP `sandbox` 헤더로 낸다 (`DB_DESIGN.md` "6. 사용자")
 
 - `.agisaja.com` 아래 모든 서브도메인에 access 토큰이 전송된다. 신뢰할 수 없는 서브도메인을 만들지 않는다
 - `JWT_SECRET`은 코드나 저장소에 넣지 않는다. 환경변수로만 주입한다

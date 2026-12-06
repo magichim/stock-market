@@ -16,6 +16,8 @@ npm-debug.log*
 # backend · kis (Python / uv)
 .venv/
 .run/
+# 업로드 파일(아바타) — backend/media (MEDIA_DIR 기본값)
+backend/media/
 # KIS 샘플 저장소 — kis/server.sh vendor 로 받는다
 kis/vendor/
 __pycache__/

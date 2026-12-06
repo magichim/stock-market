@@ -3,13 +3,12 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
 import redis.asyncio as aioredis
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
-from .auth import CurrentUser, get_optional_user, origin_allowed
+from .auth import origin_allowed
 from .config import settings
 from .db import Base, apply_schema_patches, engine, ensure_database
 from .price_hub import PriceHub
@@ -17,12 +16,12 @@ from .prices import run_close_recorder, run_collector
 from .routers.indices import client as indices_client
 from .routers.indices import router as indices_router
 from .routers.leaderboard import router as leaderboard_router
+from .routers.profile import router as profile_router
 from .routers.stocks import router as stocks_router
 from .routers.trading import router as trading_router
 from .routers.watchlist import router as watchlist_router
 from .seed import seed_stocks
 from .users import client as users_client
-from .users import fetch_users
 
 log = logging.getLogger(__name__)
 
@@ -62,29 +61,7 @@ async def reject_cross_site_writes(request: Request, call_next):
     return await call_next(request)
 
 
-@app.get("/api/me")
-async def me(user: CurrentUser | None = Depends(get_optional_user)) -> dict:
-    """로그인 사용자 — JWT의 id·username에 predict-market 프로필(닉네임·아바타)을 붙인다.
-
-    프로필 조회가 실패해도 로그인 상태는 유지한다 (JWT 값만 내린다).
-    """
-    if user is None:
-        return {"user": None}
-    try:
-        profile = (await fetch_users([user.id])).get(user.id, {})
-    except httpx.HTTPError:
-        log.exception("profile lookup failed")
-        profile = {}
-    return {
-        "user": {
-            "id": user.id,
-            "username": profile.get("username", user.username),
-            "display_name": profile.get("display_name"),
-            "avatar_url": profile.get("avatar_url"),
-        }
-    }
-
-
+app.include_router(profile_router)
 app.include_router(indices_router)
 app.include_router(stocks_router)
 app.include_router(trading_router)

@@ -72,7 +72,7 @@ export function Header({
           {loading ? null : (
             <>
               {user ? (
-                // 사용자(아바타·이름)를 누르면 드롭다운이 열린다 — PC는 로그아웃, 모바일은 탭 + 로그아웃
+                // 사용자(아바타·이름)를 누르면 드롭다운이 열린다 — PC는 프로필·로그아웃, 모바일은 탭 + 프로필·로그아웃
                 <button className="header-user" aria-expanded={menuOpen} onClick={toggleMenu}>
                   <span className="header-avatar">
                     {user.avatar_url ? <img src={user.avatar_url} alt="" /> : name.slice(0, 1)}
@@ -95,6 +95,17 @@ export function Header({
               {menuOpen && (
                 <div className="menu">
                   <div className="menu-tabs">{tabButtons}</div>
+                  {user && (
+                    <button
+                      className={tab === 'profile' ? 'active' : ''}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        go('profile')
+                      }}
+                    >
+                      프로필
+                    </button>
+                  )}
                   {user && (
                     <button
                       onClick={() => {
