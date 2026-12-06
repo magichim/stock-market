@@ -130,8 +130,9 @@ async def _balance(session: AsyncSession, account_id: int, currency: str) -> Acc
 async def execute_trade(
     session: AsyncSession, user_id: int, event: Event | None, symbol: str, side: Literal["buy", "sell"], quantity: int
 ) -> Trade:
-    stock = await session.scalar(select(Stock).where(Stock.symbol == symbol, Stock.is_active))
-    if stock is None:
+    stock = await session.scalar(select(Stock).where(Stock.symbol == symbol))
+    # 거래정지로 꺼진 종목은 "거래정지 종목입니다."로 거부한다 (_check_tradable)
+    if stock is None or not (stock.is_active or stock.trading_halted):
         raise HTTPException(404, "종목을 찾을 수 없습니다.")
     await _check_tradable(stock, event)
     if stock.last_price is None or _is_stale(stock.last_price_at):

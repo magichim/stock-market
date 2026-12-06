@@ -42,7 +42,7 @@ GET /api/internal/users ··user_id··▶ watchlists ──▶ stocks   (관심
 
 ### stocks
 
-가격을 수집하는 종목 목록("특정 기업 리스트"). 시드(`app/seed.py`)로 넣고 `is_active`로 수집 대상을 켜고 끈다. `last_price`/`last_price_at`은 수집기가 매 틱마다 갱신하는 **최신가 캐시**로, 체결가·평가액 계산이 매번 `price_ticks`를 뒤지지 않게 한다. 등락률 기준인 전 거래일 종가는 `stock_closes`에 있다.
+가격을 수집하는 종목 목록("특정 기업 리스트"). 시드(`app/seed.py`)로 넣고 `is_active`로 수집 대상을 켜고 끈다 (국내 종목은 04:00 상태 갱신이 거래정지·상장폐지·조회 불가면 자동으로 끄고, 거래정지가 풀리면 다시 켠다 — `KR_MARKET.md`). `last_price`/`last_price_at`은 수집기가 매 틱마다 갱신하는 **최신가 캐시**로, 체결가·평가액 계산이 매번 `price_ticks`를 뒤지지 않게 한다. 등락률 기준인 전 거래일 종가는 `stock_closes`에 있다.
 
 ```sql
 CREATE TABLE stocks (
@@ -52,7 +52,8 @@ CREATE TABLE stocks (
     market        VARCHAR(10)  NOT NULL,          -- KOSPI | KOSDAQ | NASDAQ | NYSE
     kind          VARCHAR(10)  NOT NULL DEFAULT 'stock' CHECK (kind IN ('stock', 'etf')),  -- 개별 종목 | ETF (시드에서 지정)
     nxt_tradable  BOOLEAN      NOT NULL DEFAULT FALSE,  -- NXT 거래 종목 — 수집기가 하루 한 번 갱신 (KR_MARKET.md)
-    trading_halted BOOLEAN     NOT NULL DEFAULT FALSE,  -- 국내 거래정지 — 주문 불가. 수집기가 하루 한 번 갱신 (KR_MARKET.md)
+    trading_halted BOOLEAN     NOT NULL DEFAULT FALSE,  -- 국내 거래정지 — 정지되면 is_active=false, 풀리면 다시 true. 수집기가 하루 한 번 갱신 (KR_MARKET.md)
+    unavailable   BOOLEAN      NOT NULL DEFAULT FALSE,  -- KIS에서 조회되지 않는 종목 — 수집·갱신·목록에서 계속 뺀다. 되살릴 때는 직접 false로
     currency      VARCHAR(3)   NOT NULL DEFAULT 'KRW',  -- 거래 통화 (시드: 시장 → 통화)
     is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
     display_order SMALLINT     NOT NULL DEFAULT 0,

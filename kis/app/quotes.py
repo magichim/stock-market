@@ -146,22 +146,29 @@ def nxt(symbols: str) -> dict:
 
     tradable: 주식기본조회의 NXT 거래종목여부(cptt_trad_tr_psbl_yn)가 Y이고 NXT 거래정지(nxt_tr_stop_yn)가 아닐 때 true.
     halted: 같은 응답의 거래정지여부(tr_stop_yn)가 Y면 true. 값이 Y·N이 아니면 빠진다.
+    delisted: 상장폐지일자(lstg_abol_dt)가 오늘(KST) 이전인 종목.
+    missing: KIS 오류 없이 값이 오지 않은 종목("값 없음") — 없는 종목코드 등. KIS 오류(한도 초과 등)로 실패한 종목은 errors에만 있다.
     """
-    rows, errors = _rows(
+    rows, kis_errors = _rows(
         [s for s in symbols.split(",") if s],
         lambda symbol: ("domestic_stock/search_stock_info", {"prdt_type_cd": "300", "pdno": symbol}),  # 300: 주식·ETF·ETN·ELW
         DOMESTIC_INTERVAL,
     )
-    tradable, halted = {}, {}
+    today = today_kst()
+    tradable, halted, delisted, missing = {}, {}, [], []
     for code, row in rows.items():
-        if (row or {}).get("tr_stop_yn") in ("Y", "N"):
+        row = row or {}
+        if row.get("tr_stop_yn") in ("Y", "N"):
             halted[code] = row["tr_stop_yn"] == "Y"
-        listed = (row or {}).get("cptt_trad_tr_psbl_yn")
-        if listed in ("Y", "N"):
-            tradable[code] = listed == "Y" and row.get("nxt_tr_stop_yn") != "Y"
-        else:
-            errors.setdefault(code, "값 없음")
-    return {"tradable": tradable, "halted": halted, "errors": {c: e for c, e in errors.items() if c not in tradable}}
+        if row.get("cptt_trad_tr_psbl_yn") in ("Y", "N"):
+            tradable[code] = row["cptt_trad_tr_psbl_yn"] == "Y" and row.get("nxt_tr_stop_yn") != "Y"
+        abolished = row.get("lstg_abol_dt") or ""
+        if len(abolished) == 8 and abolished.isdigit() and "00000000" < abolished <= today:
+            delisted.append(code)
+        if code not in kis_errors and code not in tradable and code not in halted:
+            missing.append(code)
+    errors = {c: kis_errors.get(c, "값 없음") for c in rows if c not in tradable}
+    return {"tradable": tradable, "halted": halted, "delisted": delisted, "missing": missing, "errors": errors}
 
 
 @router.get("/fx")

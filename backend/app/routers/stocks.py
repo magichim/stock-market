@@ -54,7 +54,7 @@ async def list_stocks(filters: list, offset: int, limit: int) -> dict:
         rows = (
             await session.execute(
                 select(Stock, close_price)
-                .where(Stock.is_active, *filters)
+                .where(Stock.is_active, ~Stock.unavailable, *filters)
                 .order_by(Stock.display_order, Stock.symbol)
                 .offset(offset)
                 .limit(limit + 1)
@@ -94,6 +94,7 @@ async def search(q: str = Query(min_length=1, max_length=50), limit: int = Query
             select(Stock)
             .where(
                 Stock.is_active,
+                ~Stock.unavailable,
                 or_(Stock.symbol.ilike(f"{like}%", escape="\\"), Stock.name.ilike(f"%{like}%", escape="\\")),
             )
             .order_by(

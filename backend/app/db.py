@@ -47,6 +47,8 @@ SCHEMA_PATCHES: list[str] = [
     "ALTER TABLE stocks ADD COLUMN IF NOT EXISTS nxt_tradable BOOLEAN NOT NULL DEFAULT false",
     # 국내 거래정지 여부 — NXT 거래 여부와 같은 조회(주식기본조회)로 하루 한 번 채운다. 거래정지 종목은 주문을 막는다
     "ALTER TABLE stocks ADD COLUMN IF NOT EXISTS trading_halted BOOLEAN NOT NULL DEFAULT false",
+    # KIS 주식기본조회에서 값이 오지 않은 종목(없는 코드·상장폐지 등) — 수집·갱신·목록에서 뺀다. 되살리려면 직접 false로
+    "ALTER TABLE stocks ADD COLUMN IF NOT EXISTS unavailable BOOLEAN NOT NULL DEFAULT false",
     # 전일 종가는 stock_closes(날짜별 종가)에서 읽는다
     "ALTER TABLE stocks DROP COLUMN IF EXISTS prev_close",
     "UPDATE stocks SET kind = 'etf' WHERE kind = 'stock' AND symbol IN ('069500', '229200', '379800', '379810', '091160', '305720')",
