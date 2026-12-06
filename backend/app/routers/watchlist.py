@@ -7,6 +7,8 @@ from sqlalchemy.dialects.postgresql import insert
 from ..auth import CurrentUser, require_user
 from ..db import SessionLocal
 from ..models import Stock, Watchlist
+from ..users import require_user_row
+
 
 router = APIRouter(prefix="/api/watchlist")
 
@@ -31,6 +33,7 @@ async def add_watchlist(symbol: str, user: CurrentUser = Depends(require_user)) 
         stock_id = await session.scalar(select(Stock.id).where(Stock.symbol == symbol))
         if stock_id is None:
             raise HTTPException(404, "종목을 찾을 수 없습니다.")
+        await require_user_row(session, user.id)  # watchlists.user_id → users FK
         await session.execute(insert(Watchlist).values(user_id=user.id, stock_id=stock_id).on_conflict_do_nothing())
         await session.commit()
         return {"symbol": symbol, "watched": True}

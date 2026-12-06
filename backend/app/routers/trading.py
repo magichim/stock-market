@@ -10,6 +10,7 @@ from ..auth import CurrentUser, require_user
 from ..db import SessionLocal
 from ..models import Account, Event, Exchange, Stock, Trade
 from ..trading import account_summary, execute_exchange, execute_trade
+from ..users import require_user_row
 
 router = APIRouter(prefix="/api")
 
@@ -82,6 +83,8 @@ async def post_trade(body: TradeIn, user: CurrentUser = Depends(require_user)) -
     async with SessionLocal() as session:
         ev = await find_event(session, body.event)
         stock = await session.scalar(select(Stock).where(Stock.symbol == body.symbol))
+        if body.side == "buy":
+            await require_user_row(session, user.id)  # 첫 매수에 계좌가 생긴다 — accounts.user_id → users FK
         trade = await execute_trade(session, user.id, ev, body.symbol, body.side, body.quantity)
         return _trade_out(trade, stock)
 
@@ -98,6 +101,7 @@ async def post_exchange(body: ExchangeIn, user: CurrentUser = Depends(require_us
     """환전 — 최신 환율로 즉시 체결된다."""
     async with SessionLocal() as session:
         ev = await find_event(session, body.event)
+        await require_user_row(session, user.id)  # 첫 환전에 계좌가 생긴다 — accounts.user_id → users FK
         e = await execute_exchange(
             session, user.id, ev, body.from_currency.upper(), body.to_currency.upper(), body.amount
         )

@@ -5,16 +5,16 @@ SERVICE_PLAN.md를 구체화한 스키마. 정해진 주기마다 증권거래�
 ```
 [predict-market API]                 [stock_market DB — 이 서비스 전용]
 GET /api/internal/users ··첫 1회·····▶ users (stock 프로필 — 이후 이 서비스가 관리)
-                                        ┊ user_id (FK 없음)
-GET /api/internal/users ··user_id··▶ accounts ──┬── holdings ──▶ stocks ◀── price_ticks
-                  (FK 없음, 앱에서 합침)   ▲     ├── trades ─────▶   ▲            ▲
+                                          │ user_id (FK, ON DELETE CASCADE)
+                                        accounts ──┬── holdings ──▶ stocks ◀── price_ticks
+                                          ▲     ├── trades ─────▶   ▲            ▲
                                           │     │                   └─ tick_id ─┘
                                           │     ├── account_balances ──▶ fx_rates ◀── stocks.currency
                                           │     ├── exchanges ─────────▶ fx_rates
                                           │     └── equity_snapshots
                                         events (이벤트 계좌)
 
-GET /api/internal/users ··user_id··▶ watchlists ──▶ stocks   (관심 종목 — 계좌와 무관, 사용자 단위)
+users ──user_id (FK, ON DELETE CASCADE)──▶ watchlists ──▶ stocks   (관심 종목 — 계좌와 무관, 사용자 단위)
 ```
 
 ## 통화 — 시장 통화로 거래, 평가는 KRW
@@ -27,7 +27,7 @@ GET /api/internal/users ··user_id··▶ watchlists ──▶ stocks   (관심
 ## 0. predict-market과의 관계 — 인증은 predict-market, 프로필은 이 서비스
 
 - 데이터는 **이 서비스 전용 DB**(`stock_market`, `DATABASE_URL`)에 둔다. predict-market DB에는 접속하지 않는다.
-- 계정은 predict-market이 소유한다. 로그인은 agisaja.com이 처리하고 이 서비스는 access JWT의 `sub`(= predict-market `users.id`)만 신뢰한다 (AUTH.md). `users.id`·`accounts.user_id`·`watchlists.user_id`는 이 id를 저장하며 predict-market DB로의 **FK가 없다**.
+- 계정은 predict-market이 소유한다. 로그인은 agisaja.com이 처리하고 이 서비스는 access JWT의 `sub`(= predict-market `users.id`)만 신뢰한다 (AUTH.md). `users.id`는 이 id를 그대로 쓰고(predict-market DB로의 FK는 없다), `accounts.user_id`·`watchlists.user_id`는 `users.id`를 참조한다 (`ON DELETE CASCADE` — 탈퇴 정리는 `users` 행만 지우면 계좌·보유·거래·잔액·스냅샷·관심 종목이 함께 지워진다).
 - 프로필(닉네임·아바타)은 이 서비스의 `users`에 따로 둔다 (아래 "6. 사용자"). 처음 필요할 때 predict-market 내부 API `GET /api/internal/users?ids=1,2,3`(서버 간 Bearer 토큰, AUTH.md "서버 간 내부 API")으로 받은 값으로 한 번 채우고, 그 뒤로는 이 DB만 읽는다. 응답: `{id, username, display_name, avatar_url, animal, ranked}` (`animal`은 쓰지 않는다).
   - `ranked=false`(봇·게스트·admin)는 리더보드에서 뺀다 — 제외 기준은 predict-market이 정하고, 하루 한 번 배치가 `users.ranked`에 맞춘다.
 - 일 배치(`users.sync_users`, 장 마감 후 하루 한 번): 계좌·관심 종목·프로필이 있는 id를 같은 API로 조회해
@@ -139,7 +139,7 @@ CREATE TABLE events (
 ```sql
 CREATE TABLE accounts (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id      BIGINT        NOT NULL,          -- predict-market users.id (다른 서비스라 FK 없음)
+    user_id      BIGINT        NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- = predict-market users.id
     event_id     BIGINT        REFERENCES events(id) ON DELETE CASCADE,
     initial_cash NUMERIC(18,2) NOT NULL,              -- 생성 시점 시작 자금, KRW (설정·이벤트 값 복사)
     created_at   TIMESTAMPTZ   NOT NULL DEFAULT now(),
@@ -256,11 +256,11 @@ CREATE TABLE equity_snapshots (
 
 ### watchlists
 
-사용자별 관심 종목. 계좌(기본·이벤트)와 무관하게 사용자 단위로 둔다. 종목 목록 화면의 정사각형 토글이 `PUT`·`DELETE /api/watchlist/{symbol}`로 넣고 빼며, `GET /api/watchlist`가 추가한 순서대로 종목 코드를 준다. 탈퇴 사용자는 계좌와 함께 `sync_users`가 지운다. 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
+사용자별 관심 종목. 계좌(기본·이벤트)와 무관하게 사용자 단위로 둔다. 종목 목록 화면의 정사각형 토글이 `PUT`·`DELETE /api/watchlist/{symbol}`로 넣고 빼며, `GET /api/watchlist`가 추가한 순서대로 종목 코드를 준다. 탈퇴 사용자는 `sync_users`가 `users` 행을 지우면 FK(`ON DELETE CASCADE`)로 함께 지워진다. 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
 
 ```sql
 CREATE TABLE watchlists (
-    user_id    BIGINT      NOT NULL,                                   -- predict-market users.id (FK 없음)
+    user_id    BIGINT      NOT NULL REFERENCES users(id) ON DELETE CASCADE, -- = predict-market users.id
     stock_id   BIGINT      NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, stock_id)
@@ -274,6 +274,8 @@ CREATE TABLE watchlists (
 stock 프로필. `id`는 predict-market `users.id`. 행은 처음 필요할 때 만든다 — 로그인 후 `GET /api/me`, 리더보드에 처음 오를 때, 일 배치 (`users.ensure_users`). 그때 predict-market 값을 기본값으로 복사하고, 이후 프로필 값은 이 서비스가 관리한다 — 프로필 화면(`/profile`)에서 닉네임(`PATCH /api/me/profile`, 2–20자·중복 허용)과 아바타(`PUT`·`DELETE /api/me/avatar`)를 바꾼다.
 
 아바타 파일은 `MEDIA_DIR/avatars/{user_id}-{임의 문자열}.{png|jpg|webp}`(기본 `backend/media`, git 제외)에 두고 `GET /api/avatars/{파일}`로 낸다. 형식은 파일 앞부분(매직 바이트)으로 판별해 PNG·JPEG·WebP만 받고, 업로드는 256KB까지다(브라우저가 256px 정사각형 JPEG로 줄여 올린다). 바꾸거나 지우면 이전 파일을 지운다. 처음 채울 때 predict-market 아바타가 `PREDICT_SITE_URL`·`INTERNAL_PREDICT_API_URL` 주소의 파일이면 받아 저장하고(2MB까지), 받지 못하면 predict-market의 전체 URL을 그대로 저장한다 (`avatars.import_avatar`). predict-market 조회가 실패하면 행을 만들지 않고 다음 요청에서 다시 채운다 (`/api/me`는 JWT의 id·username으로, 리더보드는 이름 없이 응답). 새 테이블이라 `create_all`이 만든다 (`SCHEMA_PATCHES` 불필요).
+
+`accounts`·`watchlists`는 `user_id`로 이 테이블을 참조한다 (FK, `ON DELETE CASCADE`). 그래서 계좌·관심 종목을 만들기 전에 `users` 행이 있어야 한다 — 첫 매수·환전·관심 종목 추가에서 `users.require_user_row`가 보장하고(처음 보는 사용자면 predict-market 정보로 채우고, 채우지 못하면 503), 보통은 화면을 열 때 `/api/me`가 이미 채워 둔다. 기존 DB에는 `db.USER_FK_PATCHES`가 FK를 붙인다 — `users` 행이 빠진 사용자(테이블이 생기기 전 거래하고 그 뒤 로그인하지 않은 사용자)가 남아 있으면 건너뛰고 경고를 남기며, 하루 한 번 `users.sync_users`가 빈 행을 채우거나(predict-market에 있으면) 정리한(없으면) 직후 다시 실행해 그날 적용된다.
 
 ```sql
 CREATE TABLE users (
@@ -306,7 +308,7 @@ predict-market과 같은 Redis를 쓰므로 키는 모두 `stock:` 접두어를 
 | --- | --- |
 | 데이터는 전용 DB, predict-market DB에는 접속하지 않음 | 부하·백업·복구·스키마 변경을 predict-market과 독립. 가격 틱이 쌓여도 predict-market에 영향 없음 |
 | 인증은 predict-market, 프로필은 이 서비스 `users` (첫 로그인 때 predict-market 값으로 채움) | `/api/me`·리더보드가 요청마다 predict-market을 부르지 않는다 (속도·장애 격리). 계정·제외 기준(`ranked`)·탈퇴는 predict-market이 정하고 일 배치로 맞춘다 |
-| `user_id` FK 없음 + 일 배치 정리 | 다른 서비스라 FK·CASCADE가 불가능. 정리 전까지는 표시 단계에서 탈퇴 사용자를 거른다 |
+| `accounts`·`watchlists.user_id` → `users` FK + 일 배치 정리 | predict-market DB로는 FK를 걸 수 없어 이 서비스의 `users`를 기준으로 삼는다. 탈퇴는 일 배치가 `users` 행을 지우면 CASCADE로 정리되고, 정리 전까지는 표시 단계에서 탈퇴 사용자를 거른다 |
 | 오더북·주문 테이블 없음, `trades`만 | 주문은 최신가로 즉시 전량 체결 — 주문 = 체결 |
 | `stocks.last_price` 캐시 | 체결·평가액·리더보드 계산을 종목 수만큼의 조인으로 끝낸다 |
 | 금액·가격 `NUMERIC` | 부동소수 오차 없이 현금·평단 계산 |

@@ -129,7 +129,8 @@ class Account(Base):
     __table_args__ = (UniqueConstraint("user_id", "event_id", postgresql_nulls_not_distinct=True),)
 
     id: Mapped[int] = _pk()
-    user_id: Mapped[int] = mapped_column(BigInteger)  # predict-market users.id — 다른 DB라 FK 없음 (탈퇴 정리는 users.py)
+    # users.id(= predict-market users.id). 사용자가 지워지면(탈퇴 정리, users.sync_users) 계좌와 보유·거래·잔액이 함께 지워진다
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"))
     initial_cash: Mapped[Decimal] = mapped_column(Numeric(18, 2))  # KRW
     created_at: Mapped[datetime] = _now()
@@ -211,10 +212,10 @@ class EquitySnapshot(Base):
 
 
 class Watchlist(Base):
-    """사용자별 관심 종목 — 계좌(기본·이벤트)와 무관하게 사용자 단위. user_id는 predict-market users.id (FK 없음)."""
+    """사용자별 관심 종목 — 계좌(기본·이벤트)와 무관하게 사용자 단위. user_id는 users.id (사용자가 지워지면 함께)."""
 
     __tablename__ = "watchlists"
 
-    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
     created_at: Mapped[datetime] = _now()

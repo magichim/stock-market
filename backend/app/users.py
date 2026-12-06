@@ -10,12 +10,14 @@ import asyncio
 import logging
 
 import httpx
-from sqlalchemy import delete, select
+from fastapi import HTTPException
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import avatars
 from .config import settings
+from .db import USER_FK_PATCHES, warn_missing_user_fks
 from .models import Account, User, Watchlist
 
 log = logging.getLogger(__name__)
@@ -93,6 +95,14 @@ async def ensure_users(session: AsyncSession, ids: list[int]) -> tuple[dict[int,
     return users, set()
 
 
+async def require_user_row(session: AsyncSession, user_id: int) -> None:
+    """계좌·관심 종목을 만들기 전에 users 행을 보장한다 (FK 대상). 처음 보는 사용자면 predict-market 정보로 채우고,
+    채우지 못하면 503 — 프로필 화면(routers/profile._my_profile)과 같다. 보통은 화면을 열 때 /api/me가 이미 채워 두었다."""
+    users, _ = await ensure_users(session, [user_id])
+    if user_id not in users:
+        raise HTTPException(503, "사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
+
+
 async def sync_users(session: AsyncSession) -> None:
     """하루 한 번 — predict-market에 맞춰 ranked를 갱신하고(없는 프로필은 채운다), 삭제된(탈퇴·게스트 병합) 사용자의
     프로필·계좌·관심 종목·아바타 파일을 지운다. 보유·거래·스냅샷은 계좌 CASCADE.
@@ -119,3 +129,8 @@ async def sync_users(session: AsyncSession) -> None:
     await session.commit()
     for url in removed:
         avatars.remove(url)
+    # 빈 users 행을 채우거나 정리했으니, 건너뛰었던 FK(accounts·watchlists.user_id)를 지금 추가한다 (이미 있으면 그대로)
+    for sql in USER_FK_PATCHES:
+        await session.execute(text(sql))
+    await session.commit()
+    await warn_missing_user_fks(session)

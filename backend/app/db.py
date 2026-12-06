@@ -1,3 +1,5 @@
+import logging
+
 import asyncpg
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -5,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection, async_sessionmaker, create_a
 from sqlalchemy.orm import DeclarativeBase
 
 from .config import settings
+
+log = logging.getLogger(__name__)
 
 # 이 서비스 전용 DB — 종목·가격·계좌·거래 (DB_DESIGN.md)
 engine = create_async_engine(
@@ -26,6 +30,20 @@ class Base(DeclarativeBase):
 # models.py를 고치고 여기에 같은 변경을 멱등 SQL로 덧붙인다 (새 DB는 create_all, 기존 DB는 이 패치로 맞춰진다).
 # - 여러 번 실행해도 안전해야 한다 (ADD COLUMN IF NOT EXISTS, CREATE INDEX IF NOT EXISTS, DO 블록 등)
 # - 순서대로 실행된다. 모든 환경(로컬·운영)에 반영되기 전에는 지우지 않는다
+# accounts·watchlists.user_id → users.id FK (사용자가 지워지면 함께). users 행이 빠진 사용자가 남아 있으면 추가하지 않고 건너뛴다 —
+# 하루 한 번 users.sync_users가 빈 행을 채우거나(predict-market에 있으면) 정리한(없으면) 직후 다시 실행해 그날 적용된다.
+# 새 DB는 create_all이 같은 이름(Postgres 기본 이름 {테이블}_user_id_fkey)으로 만든다
+USER_FK_PATCHES: list[str] = [
+    f"""DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{table}_user_id_fkey')
+           AND NOT EXISTS (SELECT 1 FROM {table} t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = t.user_id)) THEN
+            ALTER TABLE {table} ADD CONSTRAINT {table}_user_id_fkey
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+        END IF;
+    END $$"""
+    for table in ("accounts", "watchlists")
+]
+
 SCHEMA_PATCHES: list[str] = [
     # 예: "ALTER TABLE trades ADD COLUMN IF NOT EXISTS fee NUMERIC(18,2) NOT NULL DEFAULT 0",
     # 다통화 — 종목 통화, 환율 기준 행(KRW = 1, 시드보다 먼저 필요한 FK 대상)
@@ -54,12 +72,25 @@ SCHEMA_PATCHES: list[str] = [
     "UPDATE stocks SET kind = 'etf' WHERE kind = 'stock' AND symbol IN ('069500', '229200', '379800', '379810', '091160', '305720')",
     # 구분별 목록 조회 (GET /api/stocks/domestic?group=kospi|kosdaq|etf) — create_all은 기존 테이블에 인덱스를 만들지 않는다
     "CREATE INDEX IF NOT EXISTS idx_stocks_group ON stocks (currency, kind, market, display_order, symbol) WHERE is_active",
+    *USER_FK_PATCHES,
 ]
 
 
 async def apply_schema_patches(conn: AsyncConnection) -> None:
     for sql in SCHEMA_PATCHES:
         await conn.execute(text(sql))
+    await warn_missing_user_fks(conn)
+
+
+async def warn_missing_user_fks(conn) -> None:
+    """USER_FK_PATCHES가 건너뛰었으면(users 행이 빠진 사용자가 남음) 경고를 남긴다. conn은 AsyncConnection·AsyncSession."""
+    for table in ("accounts", "watchlists"):
+        if await conn.scalar(text(f"SELECT 1 FROM pg_constraint WHERE conname = '{table}_user_id_fkey'")):
+            continue
+        orphans = await conn.scalar(
+            text(f"SELECT count(DISTINCT user_id) FROM {table} t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = t.user_id)")
+        )
+        log.warning("%s.user_id FK 미적용 — users 행이 없는 사용자 %d명 (일 배치 sync_users가 채우거나 정리하면 적용된다)", table, orphans)
 
 
 async def ensure_database() -> None:
